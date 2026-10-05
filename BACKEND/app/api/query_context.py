@@ -1,0 +1,130 @@
+"""Contratos internos/externos del resultado de una consulta."""
+
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+@dataclass(slots=True)
+class GeocodingResult:
+    input_address: str
+    normalized_address: str | None
+    street_code: int | None
+    height: int | None
+    gkba_x: float | None
+    gkba_y: float | None
+    latitude: float | None
+    longitude: float | None
+    smp: str | None
+    source_version_id: int | None = None
+    useful_data: dict[str, Any] = field(default_factory=dict)
+    adjacent_streets: list[dict[str, Any]] = field(default_factory=list)
+    reverse_geocoding: dict[str, Any] = field(default_factory=dict)
+    usig_raw: dict[str, Any] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    from_cache: bool = False
+
+    @classmethod
+    def from_cached(cls, cached: dict[str, Any]) -> "GeocodingResult":
+        normalized = None
+        if cached.get("normalized_street") and cached.get("height") is not None:
+            normalized = f"{cached['normalized_street']} {cached['height']}"
+        return cls(
+            input_address=cached["input_address"],
+            normalized_address=normalized,
+            street_code=cached.get("street_code"),
+            height=cached.get("height"),
+            gkba_x=cached.get("gkba_x"),
+            gkba_y=cached.get("gkba_y"),
+            latitude=cached.get("latitude"),
+            longitude=cached.get("longitude"),
+            smp=cached.get("smp"),
+            source_version_id=cached.get("source_version_id"),
+            useful_data=cached.get("useful_data") or {},
+            adjacent_streets=cached.get("adjacent_streets") or [],
+            reverse_geocoding=cached.get("reverse_geocoding") or {},
+            usig_raw=cached.get("response_json") or {},
+            warnings=(cached.get("response_json") or {}).get("warnings", []) or [],
+            from_cache=True,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+class Consulta(BaseModel):
+    texto_original: str
+    actividad_original: str
+    direccion_original: str | None = None
+
+
+class Actividad(BaseModel):
+    id: int | None = None
+    codigo: str | None = None
+    nombre: str
+    categoria: str | None = None
+    estado_mapeo: str | None = None
+    source_version_id: int | None = None
+    alias_source_version_id: int | None = None
+
+
+class Ubicacion(BaseModel):
+    direccion_original: str | None = None
+    direccion_normalizada: str | None = None
+    latitud: float | None = None
+    longitud: float | None = None
+    smp: str | None = None
+    codigo_calle: int | None = None
+    altura: int | None = None
+    advertencias: list[str] = Field(default_factory=list)
+    desde_cache: bool = False
+    source_version_id: int | None = None
+
+
+class Territorio(BaseModel):
+    parcela: dict[str, Any] | None = None
+    reglas_urbanisticas: list[dict[str, Any]] = Field(default_factory=list)
+    usos_suelo: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class Procedimiento(BaseModel):
+    id: int
+    codigo: str
+    nombre: str
+    descripcion: str | None = None
+    prioridad: int = 100
+    notas: str | None = None
+    requisitos: list[dict[str, Any]] = Field(default_factory=list)
+    documentos: list[dict[str, Any]] = Field(default_factory=list)
+    pasos: list[dict[str, Any]] = Field(default_factory=list)
+    reglas: list[dict[str, Any]] = Field(default_factory=list)
+    source_version_id: int | None = None
+
+
+class Fuente(BaseModel):
+    source_version_id: int
+    codigo: str
+    nombre: str
+    publisher: str | None = None
+    version: str
+    estado: str
+    url: str | None = None
+
+
+class QueryContext(BaseModel):
+    consulta: Consulta
+    actividad: Actividad
+    ubicacion: Ubicacion | None = None
+    territorio: Territorio = Field(default_factory=Territorio)
+    procedimientos: list[Procedimiento] = Field(default_factory=list)
+    fuentes: list[Fuente] = Field(default_factory=list)
+
+
+class QueryResponse(BaseModel):
+    query_id: str
+    status: str
+    answer: str | None = None
+    context: QueryContext
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    links: dict[str, str | None] = Field(default_factory=dict)
