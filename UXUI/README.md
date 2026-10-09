@@ -4,6 +4,8 @@
 
 El área **UX/UI** será responsable de definir la experiencia y la interfaz de usuario del Sistema de Gestión Inteligente.
 
+Link https://www.figma.com/design/NPLuJrXhly0yruwQR5S5VD/INNOVA?node-id=80-1636&t=Gek9tKlTjZiQG0gA-0
+
 El trabajo inicial incluye:
 
 * Analizar las necesidades del usuario del MVP.
