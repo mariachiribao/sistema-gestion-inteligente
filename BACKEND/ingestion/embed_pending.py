@@ -12,7 +12,7 @@ import logging
 import uuid
 from dataclasses import dataclass
 
-from pgvector.psycopg import Vector
+from pgvector.psycopg import HalfVector
 
 from app.core.config import settings
 from app.core.database import close_sync_pool, open_sync_pool, sync_connection
@@ -33,7 +33,7 @@ def get_embedding_model_id() -> int:
         cur.execute(
             """
             SELECT id
-            FROM public.ai_models
+            FROM ai_models
             WHERE provider = 'ollama'
               AND model_name = %s
               AND model_type = 'embedding'
@@ -54,7 +54,7 @@ def claim_batch(batch_size: int, token: uuid.UUID) -> list[ClaimedChunk]:
             """
             WITH candidates AS (
                 SELECT id
-                FROM public.document_chunks
+                FROM document_chunks
                 WHERE embedding IS NULL
                   AND (
                       embedding_status IN ('pending', 'failed')
@@ -67,7 +67,7 @@ def claim_batch(batch_size: int, token: uuid.UUID) -> list[ClaimedChunk]:
                 FOR UPDATE SKIP LOCKED
                 LIMIT %s
             )
-            UPDATE public.document_chunks dc
+            UPDATE document_chunks dc
             SET embedding_status = 'processing',
                 embedding_claimed_at = NOW(),
                 embedding_claim_token = %s,
@@ -91,7 +91,7 @@ def save_batch(
     with sync_connection() as conn, conn.cursor() as cur:
         cur.executemany(
             """
-            UPDATE public.document_chunks
+            UPDATE document_chunks
             SET embedding = %s,
                 embedding_model_id = %s,
                 embedded_at = NOW(),
@@ -104,7 +104,7 @@ def save_batch(
               AND embedding_claim_token = %s
             """,
             [
-                (Vector(vector), model_id, chunk.id, token)
+                (HalfVector(vector), model_id, chunk.id, token)
                 for chunk, vector in zip(chunks, vectors, strict=True)
             ],
         )
@@ -115,7 +115,7 @@ def mark_failed(token: uuid.UUID, message: str) -> None:
     with sync_connection() as conn, conn.cursor() as cur:
         cur.execute(
             """
-            UPDATE public.document_chunks
+            UPDATE document_chunks
             SET embedding_status = 'failed',
                 embedding_error = LEFT(%s, 1000),
                 embedding_claimed_at = NULL,

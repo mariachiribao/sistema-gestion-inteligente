@@ -1,4 +1,4 @@
-"""Resuelve una actividad del catálogo a partir de su alias normalizado."""
+"""Resuelve actividades del catálogo oficial y sus alias."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ def normalize_activity(value: str) -> str:
 class ActivityRepository:
     async def resolve(self, value: str) -> dict[str, Any] | None:
         normalized = normalize_activity(value)
-
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 """
@@ -31,15 +30,12 @@ class ActivityRepository:
                     a.mapping_status,
                     a.source_version_id,
                     aa.source_version_id
-                FROM public.activity_aliases aa
-                JOIN public.activities a ON a.id = aa.activity_id
+                FROM activity_aliases aa
+                JOIN activities a ON a.id = aa.activity_id
                 WHERE aa.normalized_alias = %s
                   AND aa.status <> 'deprecated'
                   AND a.mapping_status <> 'deprecated'
-                ORDER BY
-                    (aa.status = 'official') DESC,
-                    (a.mapping_status = 'official') DESC,
-                    a.id
+                ORDER BY aa.status = 'official' DESC, a.id
                 LIMIT 1
                 """,
                 (normalized,),
@@ -58,10 +54,9 @@ class ActivityRepository:
                     a.mapping_status,
                     a.source_version_id,
                     NULL::BIGINT
-                FROM public.activities a
-                WHERE extensions.unaccent(lower(a.name)) = extensions.unaccent(lower(%s))
+                FROM activities a
+                WHERE unaccent(lower(a.name)) = unaccent(lower(%s))
                   AND a.mapping_status <> 'deprecated'
-                ORDER BY (a.mapping_status = 'official') DESC, a.id
                 LIMIT 1
                 """,
                 (value.strip(),),
@@ -70,7 +65,7 @@ class ActivityRepository:
             return self._to_dict(row) if row else None
 
     @staticmethod
-    def _to_dict(row: tuple[Any, ...]) -> dict[str, Any]:
+    def _to_dict(row: Any) -> dict[str, Any]:
         return {
             "id": row[0],
             "code": row[1],

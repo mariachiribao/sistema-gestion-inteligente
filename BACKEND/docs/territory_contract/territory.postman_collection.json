@@ -1,0 +1,68 @@
+{
+  "info": {
+    "name": "SGI - Territory Contract v1 (proposed)",
+    "description": "Colección de referencia para validar el contrato propuesto de POST /territory. Puede requerir adaptar método, path o campos a la implementación actual antes de ejecutarla.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000" },
+    { "key": "territoryPath", "value": "/territory" }
+  ],
+  "item": [
+    {
+      "name": "T01 - Dirección conocida (contrato) ",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"address\": \"Corrientes 2500, CABA\",\n  \"include_geometry\": true\n}" },
+        "url": "{{baseUrl}}{{territoryPath}}"
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "pm.test('HTTP 200 para dirección de prueba reconocida', function () { pm.response.to.have.status(200); });",
+          "if (pm.response.code === 200) {",
+          "  const body = pm.response.json();",
+          "  pm.test('incluye status resolved o partial', function () { pm.expect(['resolved', 'partial']).to.include(body.status); });",
+          "  pm.test('incluye query y territory', function () { pm.expect(body).to.have.property('query'); pm.expect(body).to.have.property('territory'); });",
+          "  pm.test('incluye advertencias como array', function () { pm.expect(body.resolution.warnings).to.be.an('array'); });",
+          "}"
+        ] }
+      }]
+    },
+    {
+      "name": "T06 - Request inválido (validación)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"address\": \"\"\n}" },
+        "url": "{{baseUrl}}{{territoryPath}}"
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "pm.test('request vacío se rechaza con 422', function () { pm.response.to.have.status(422); });"
+        ] }
+      }]
+    },
+    {
+      "name": "T11 - Dirección sin geometría",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"address\": \"Corrientes 2500, CABA\",\n  \"include_geometry\": false\n}" },
+        "url": "{{baseUrl}}{{territoryPath}}"
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+          "if (pm.response.code === 200) {",
+          "  const body = pm.response.json();",
+          "  pm.test('geometría omitida o nula si se pidió excluirla', function () { pm.expect(body.territory.parcel.geometry === null || body.territory.parcel.geometry === undefined).to.eql(true); });",
+          "}"
+        ] }
+      }]
+    }
+  ]
+}

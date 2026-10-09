@@ -14,8 +14,8 @@ class SourceRepository:
                 """
                     SELECT sv.id, s.code, s.name, s.publisher, sv.version_label,
                            sv.status, s.canonical_url
-                    FROM public.source_versions sv
-                    JOIN public.sources s ON s.id = sv.source_id
+                    FROM source_versions sv
+                    JOIN sources s ON s.id = sv.source_id
                     WHERE sv.id = ANY(%s)
                     ORDER BY sv.id
                     """,

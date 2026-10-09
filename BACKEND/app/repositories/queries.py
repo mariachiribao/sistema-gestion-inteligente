@@ -1,16 +1,9 @@
-"""
-Registra el ciclo de vida de una consulta en `query_runs` y su evidencia en `query_evidence`.
-
-Cada operación abre su propia conexión mediante `app.core.database.connection()` para no mantener
-una conexión ocupada mientras otros servicios realizan I/O externo.
-"""
+"""Persistencia mínima de consultas y su evidencia estructurada."""
 
 from __future__ import annotations
 
 import uuid
 from typing import Any
-
-from psycopg.types.json import Jsonb
 
 from app.core.database import connection
 
@@ -29,7 +22,7 @@ class QueryRepository:
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 """
-                INSERT INTO public.query_runs (
+                INSERT INTO query_runs (
                     id,
                     request_id,
                     question,
@@ -38,8 +31,7 @@ class QueryRepository:
                     chat_model_id,
                     embedding_model_id,
                     status
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, 'started')
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, 'started')
                 """,
                 (
                     query_id,
@@ -56,70 +48,108 @@ class QueryRepository:
     async def update_context(
         self,
         query_id: uuid.UUID,
-        normalized_activity: str | None,
+        activity_id: int | None,
         normalized_address: str | None,
         street_code: int | None,
         latitude: float | None,
         longitude: float | None,
-        smp: str | None,
+        surface_m2: float | None,
+        street_width_m: float | None,
+        frontage_m: float | None,
+        parcel_id: int | None,
     ) -> None:
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 """
-                UPDATE public.query_runs
-                SET normalized_activity=%s,
-                    normalized_address=%s,
-                    street_code=%s,
-                    latitude=%s,
-                    longitude=%s,
-                    smp=%s
-                WHERE id=%s
+                UPDATE query_runs
+                SET activity_id = %s,
+                    normalized_address = %s,
+                    street_code = %s,
+                    latitude = %s,
+                    longitude = %s,
+                    surface_m2 = %s,
+                    street_width_m = %s,
+                    frontage_m = %s,
+                    parcel_id = %s
+                WHERE id = %s
                 """,
                 (
-                    normalized_activity,
+                    activity_id,
                     normalized_address,
                     street_code,
                     latitude,
                     longitude,
-                    smp,
+                    surface_m2,
+                    street_width_m,
+                    frontage_m,
+                    parcel_id,
                     query_id,
                 ),
             )
 
-    async def add_evidence(
-        self,
-        query_id: uuid.UUID,
-        evidence: list[dict[str, Any]],
-    ) -> None:
-        if not evidence:
+    async def add_evidence(self, query_id: uuid.UUID, evidence: list[dict[str, Any]]) -> None:
+        rag_items = [item for item in evidence if item.get("document_chunk_id") is not None]
+        if not rag_items:
             return
-
         async with connection() as conn, conn.cursor() as cur:
             await cur.executemany(
                 """
-                INSERT INTO public.query_evidence (
+                INSERT INTO query_evidence (
                     query_run_id,
                     evidence_type,
-                    reference_key,
                     document_chunk_id,
-                    score,
                     source_version_id,
-                    metadata
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    score
+                ) VALUES (%s, 'rag', %s, %s, %s)
                 """,
                 [
                     (
                         query_id,
-                        "rag",
-                        item["reference_key"],
                         item.get("document_chunk_id"),
-                        item.get("score"),
                         item.get("source_version_id"),
-                        Jsonb(item.get("metadata") or {}),
+                        item.get("score"),
                     )
-                    for item in evidence
+                    for item in rag_items
                 ],
+            )
+
+    async def add_activity_rule_evidence(
+        self,
+        query_id: uuid.UUID,
+        activity_rule_ids: list[int],
+    ) -> None:
+        ids = sorted({int(value) for value in activity_rule_ids})
+        if not ids:
+            return
+        async with connection() as conn, conn.cursor() as cur:
+            await cur.executemany(
+                """
+                INSERT INTO query_evidence (
+                    query_run_id,
+                    evidence_type,
+                    activity_use_rule_id
+                ) VALUES (%s, 'activity_rule', %s)
+                """,
+                [(query_id, rule_id) for rule_id in ids],
+            )
+
+    async def add_urban_rule_evidence(
+        self,
+        query_id: uuid.UUID,
+        urban_rule_id: int | None,
+    ) -> None:
+        if urban_rule_id is None:
+            return
+        async with connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO query_evidence (
+                    query_run_id,
+                    evidence_type,
+                    urban_parcel_rule_id
+                ) VALUES (%s, 'urban_parcel_rule', %s)
+                """,
+                (query_id, urban_rule_id),
             )
 
     async def add_source_evidence(
@@ -127,30 +157,19 @@ class QueryRepository:
         query_id: uuid.UUID,
         source_version_ids: set[int],
     ) -> None:
-        if not source_version_ids:
+        ids = sorted(value for value in source_version_ids if value is not None)
+        if not ids:
             return
-
         async with connection() as conn, conn.cursor() as cur:
             await cur.executemany(
                 """
-                INSERT INTO public.query_evidence (
+                INSERT INTO query_evidence (
                     query_run_id,
                     evidence_type,
-                    reference_key,
-                    source_version_id,
-                    metadata
-                )
-                VALUES (%s, 'structured_source', %s, %s, %s)
+                    source_version_id
+                ) VALUES (%s, 'structured_source', %s)
                 """,
-                [
-                    (
-                        query_id,
-                        f"source-version:{source_version_id}",
-                        source_version_id,
-                        Jsonb({"kind": "structured"}),
-                    )
-                    for source_version_id in sorted(source_version_ids)
-                ],
+                [(query_id, source_version_id) for source_version_id in ids],
             )
 
     async def complete(
@@ -163,11 +182,11 @@ class QueryRepository:
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 """
-                UPDATE public.query_runs
-                SET status=%s,
-                    response_text=%s,
-                    completed_at=NOW()
-                WHERE id=%s
+                UPDATE query_runs
+                SET status = %s,
+                    response_text = %s,
+                    completed_at = NOW()
+                WHERE id = %s
                 """,
                 (status, answer, query_id),
             )
@@ -181,12 +200,12 @@ class QueryRepository:
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 """
-                UPDATE public.query_runs
-                SET status='failed',
-                    error_code=%s,
-                    error_message=%s,
-                    completed_at=NOW()
-                WHERE id=%s
+                UPDATE query_runs
+                SET status = 'failed',
+                    error_code = %s,
+                    error_message = %s,
+                    completed_at = NOW()
+                WHERE id = %s
                 """,
                 (error_code, message or error_code, query_id),
             )

@@ -27,6 +27,31 @@ class GeocodingRequest(BaseModel):
     def clean_address(cls, value: str) -> str:
         return " ".join(value.split())
 
+
+
+class UrbanEvaluationRequest(BaseModel):
+    activity: str = Field(min_length=2, max_length=200)
+    address: str | None = Field(default=None, max_length=250)
+    smp: str | None = Field(default=None, max_length=100)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    surface_m2: float | None = Field(default=None, gt=0)
+    street_width_m: float | None = Field(default=None, gt=0)
+    frontage_m: float | None = Field(default=None, gt=0)
+
+    @field_validator("activity")
+    @classmethod
+    def clean_activity(cls, value: str) -> str:
+        return " ".join(value.split())
+
+    @field_validator("address", "smp")
+    @classmethod
+    def clean_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = " ".join(value.split())
+        return cleaned or None
+
 class QueryRequest(BaseModel):
     question: str = Field(
         min_length=5,
@@ -40,17 +65,16 @@ class QueryRequest(BaseModel):
         default=None,
         max_length=250,
     )
+    surface_m2: float | None = Field(default=None, gt=0)
+    street_width_m: float | None = Field(default=None, gt=0)
+    frontage_m: float | None = Field(default=None, gt=0)
     retrieve_evidence: bool = False
     generate_answer: bool = False
 
     @field_validator("question", "activity")
     @classmethod
-    def clean_required_text(cls, value: str, info) -> str:
-        cleaned = " ".join(value.split())
-        minimum = 5 if info.field_name == "question" else 2
-        if len(cleaned) < minimum:
-            raise ValueError(f"{info.field_name} no puede estar vacío ni ser tan corto.")
-        return cleaned
+    def clean_required_text(cls, value: str) -> str:
+        return " ".join(value.split())
 
     @field_validator("address")
     @classmethod
@@ -175,6 +199,42 @@ async def postgis_check(
         longitude=longitude,
     )
 
+
+
+@router.post("/territory/evaluate")
+async def evaluate_territory_use(
+    body: UrbanEvaluationRequest,
+    request: Request,
+) -> dict[str, Any]:
+    if body.address and body.smp:
+        raise HTTPException(status_code=422, detail="address_and_smp_are_mutually_exclusive")
+    if (body.latitude is None) != (body.longitude is None):
+        raise HTTPException(status_code=422, detail="latitude_and_longitude_must_be_provided_together")
+
+    service = request.app.state.urban_evaluation_service
+
+    if body.address:
+        location = await request.app.state.geocoding_service.geocode(body.address)
+        territory = await request.app.state.territory_service.resolve(location)
+    else:
+        territory = await request.app.state.territory_service.resolve(
+            {"smp": body.smp, "latitude": body.latitude, "longitude": body.longitude}
+        )
+
+    try:
+        result = await service.evaluate(
+            body.activity,
+            territory.get("urban_rules", [None])[0] if territory.get("urban_rules") else None,
+            surface_m2=body.surface_m2,
+            street_width_m=body.street_width_m,
+            frontage_m=body.frontage_m,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    result["territory"] = territory
+    return result
+
 @router.post(
     "/queries",
     response_model=QueryResponse,
@@ -197,6 +257,9 @@ async def query(
             body.retrieve_evidence,
             body.generate_answer,
             _request_id(request),
+            body.surface_m2,
+            body.street_width_m,
+            body.frontage_m,
         )
 
     except ValueError as exc:

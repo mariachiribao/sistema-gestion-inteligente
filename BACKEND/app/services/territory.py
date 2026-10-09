@@ -1,4 +1,4 @@
-"""Transforma una ubicación geocodificada en información territorial."""
+"""Caso de uso territorial: transforma una ubicación en contexto geográfico utilizable."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from app.repositories.territory import TerritoryRepository
 
 
 class TerritoryService:
-    """Caso de uso territorial; recibe el repositorio desde el composition root."""
+    """Coordina la resolución territorial delegando persistencia al repositorio."""
 
-    def __init__(self, repository: TerritoryRepository | None = None) -> None:
-        self.repo = repository or TerritoryRepository()
+    def __init__(self, repo: TerritoryRepository) -> None:
+        self.repo = repo
 
     async def resolve(
         self,
@@ -35,11 +35,6 @@ class TerritoryService:
             smp = location.get("smp")
             latitude = location.get("latitude")
             longitude = location.get("longitude")
-
-        if latitude is not None and not -90 <= latitude <= 90:
-            raise ValueError("La latitud debe estar entre -90 y 90.")
-        if longitude is not None and not -180 <= longitude <= 180:
-            raise ValueError("La longitud debe estar entre -180 y 180.")
 
         return await self.repo.resolve(
             smp,

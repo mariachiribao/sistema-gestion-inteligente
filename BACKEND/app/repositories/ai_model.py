@@ -9,7 +9,7 @@ class AIModelRepository:
             await cur.execute(
                 """
                     SELECT id
-                    FROM public.ai_models
+                    FROM ai_models
                     WHERE provider = %s
                       AND model_name = %s
                       AND model_type = %s

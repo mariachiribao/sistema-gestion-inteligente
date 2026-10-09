@@ -1,131 +1,656 @@
-"""Persistencia de la caché de geocodificación de USIG."""
+"""Persistencia del cache de geocodificación de USIG según el schema MVP final."""
 
+from __future__ import annotations
+
+import re
 from typing import Any
+
+from psycopg.types.json import Jsonb
 
 from app.core.database import connection
 
 
+SMP_PATTERN = re.compile(
+    r"^[^- \s]+-[^- \s]+-[^- \s]+$",
+    re.IGNORECASE,
+)
+
+# Distancia máxima utilizada únicamente como fallback espacial.
+# Aproximadamente 50 metros en CABA.
+SPATIAL_FALLBACK_DISTANCE_METERS = 50.0
+
+
+def normalize_smp(value: Any) -> str | None:
+    """
+    Normaliza un SMP a una representación canónica.
+
+    Ejemplos:
+        "09 - 069 - 012"   -> "009-069-012"
+        "009-069-012"      -> "009-069-012"
+        "060 - 085 - 014"  -> "060-085-014"
+        "060 - 084 - 006C" -> "060-084-006C"
+
+    El primer componente de un SMP se normaliza a 3 dígitos.
+    Los otros componentes se conservan, salvo eliminación de espacios
+    y conversión a mayúsculas.
+    """
+    if value is None:
+        return None
+
+    value = str(value).strip()
+
+    if not value:
+        return None
+
+    value = re.sub(r"\s+", "", value).upper()
+
+    if not SMP_PATTERN.fullmatch(value):
+        return None
+
+    parts = value.split("-")
+
+    if len(parts) != 3:
+        return None
+
+    # La sección puede venir como "09" desde USIG y como "009"
+    # en parcels. Canonicalizamos ambas representaciones.
+    section = parts[0].zfill(3)
+    block = parts[1]
+    parcel = parts[2]
+
+    normalized = f"{section}-{block}-{parcel}"
+
+    if not SMP_PATTERN.fullmatch(normalized):
+        return None
+
+    return normalized
+
+
+def extract_smp(payload: dict[str, Any]) -> str | None:
+    """
+    Obtiene un SMP válido desde el payload de USIG.
+
+    Prioridad:
+    1. payload["smp"]
+    2. response_json["reverse_geocoding"]["parcela"]
+
+    Retorna None si USIG no permite determinar un SMP válido.
+    """
+    response_json = payload.get("response_json") or {}
+
+    # 1. SMP recibido directamente.
+    smp = normalize_smp(payload.get("smp"))
+
+    if smp:
+        return smp
+
+    # 2. Fallback: parcela informada por reverse geocoding.
+    if isinstance(response_json, dict):
+        reverse = response_json.get("reverse_geocoding")
+
+        if isinstance(reverse, dict):
+            smp = normalize_smp(reverse.get("parcela"))
+
+            if smp:
+                return smp
+
+    return None
+
+
+def extract_coordinates(
+    payload: dict[str, Any],
+) -> tuple[float, float] | None:
+    """
+    Obtiene latitude/longitude del payload.
+
+    Prioridad:
+    1. payload["latitude"], payload["longitude"]
+    2. response_json["wgs84"]["resultado"]
+    """
+    latitude = payload.get("latitude")
+    longitude = payload.get("longitude")
+
+    try:
+        if latitude is not None and longitude is not None:
+            return float(latitude), float(longitude)
+    except (TypeError, ValueError):
+        pass
+
+    response_json = payload.get("response_json") or {}
+
+    if not isinstance(response_json, dict):
+        return None
+
+    wgs84 = response_json.get("wgs84")
+
+    if not isinstance(wgs84, dict):
+        return None
+
+    resultado = wgs84.get("resultado")
+
+    if not isinstance(resultado, dict):
+        return None
+
+    try:
+        longitude = float(resultado["x"])
+        latitude = float(resultado["y"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+    return latitude, longitude
+
+
 class GeocodingRepository:
-    async def get(self, query_key: str, provider: str) -> dict[str, Any] | None:
-        async with connection() as conn, conn.cursor() as cur:
+    """Persistencia del cache de geocodificación de USIG."""
+
+    async def _resolve_parcel_id(
+        self,
+        cur: Any,
+        smp: str | None,
+        latitude: float | None = None,
+        longitude: float | None = None,
+    ) -> tuple[int, str] | None:
+        """
+        Resuelve public.parcels.id.
+
+        Estrategia:
+        1. Buscar SMP canónico por igualdad exacta.
+        2. Buscar variante de sección sin padding, para datos legacy.
+        3. Como último recurso, resolver espacialmente.
+
+        Retorna:
+            (parcel_id, canonical_smp)
+        """
+
+        normalized_smp = normalize_smp(smp)
+
+        if normalized_smp:
+            # ---------------------------------------------------------------
+            # 1. Búsqueda exacta: caso normal.
+            #    Esta consulta puede aprovechar un índice sobre parcels.smp.
+            # ---------------------------------------------------------------
             await cur.execute(
                 """
-                    SELECT query_key, input_address, normalized_street, street_code, height,
-                           gkba_x, gkba_y, latitude, longitude, smp,
-                           useful_data, adjacent_streets, reverse_geocoding,
-                           response_json, expires_at, source_version_id
-                    FROM geocoding_cache
-                    WHERE query_key = %s
-                      AND provider = %s
-                      AND (expires_at IS NULL OR expires_at > NOW())
-                    LIMIT 1
-                    """,
-                (query_key, provider),
-            )
-            row = await cur.fetchone()
-        if not row:
-            return None
-        return {
-            "query_key": row[0],
-            "input_address": row[1],
-            "normalized_street": row[2],
-            "street_code": row[3],
-            "height": row[4],
-            "gkba_x": row[5],
-            "gkba_y": row[6],
-            "latitude": row[7],
-            "longitude": row[8],
-            "smp": row[9],
-            "useful_data": row[10] or {},
-            "adjacent_streets": row[11] or [],
-            "reverse_geocoding": row[12] or {},
-            "response_json": row[13] or {},
-            "expires_at": row[14],
-            "source_version_id": row[15],
-        }
-
-    async def upsert(self, payload: dict[str, Any], ttl_hours: int) -> int | None:
-        async with connection() as conn, conn.cursor() as cur:
-            await cur.execute(
-                """
-                    INSERT INTO geocoding_cache (
-                        query_key, input_address, normalized_street, street_code, height,
-                        gkba_x, gkba_y, latitude, longitude, smp, provider, provider_version,
-                        useful_data, adjacent_streets, reverse_geocoding, response_json,
-                        fetched_at, expires_at, source_version_id
-                    ) VALUES (
-                        %(query_key)s, %(input_address)s, %(normalized_street)s,
-                        %(street_code)s, %(height)s, %(gkba_x)s, %(gkba_y)s,
-                        %(latitude)s, %(longitude)s, %(smp)s, %(provider)s,
-                        %(provider_version)s, %(useful_data)s, %(adjacent_streets)s,
-                        %(reverse_geocoding)s, %(response_json)s, NOW(),
-                        NOW() + (%(ttl_hours)s * INTERVAL '1 hour'),
-                        (SELECT sv.id
-                         FROM source_versions sv
-                         JOIN sources s ON s.id = sv.source_id
-                         WHERE s.code = 'usig' AND sv.status = 'active'
-                         ORDER BY sv.id DESC LIMIT 1)
-                    )
-                    ON CONFLICT (query_key, provider) DO UPDATE SET
-                        input_address = EXCLUDED.input_address,
-                        normalized_street = EXCLUDED.normalized_street,
-                        street_code = EXCLUDED.street_code,
-                        height = EXCLUDED.height,
-                        gkba_x = EXCLUDED.gkba_x,
-                        gkba_y = EXCLUDED.gkba_y,
-                        latitude = EXCLUDED.latitude,
-                        longitude = EXCLUDED.longitude,
-                        smp = EXCLUDED.smp,
-                        provider_version = EXCLUDED.provider_version,
-                        useful_data = EXCLUDED.useful_data,
-                        adjacent_streets = EXCLUDED.adjacent_streets,
-                        reverse_geocoding = EXCLUDED.reverse_geocoding,
-                        response_json = EXCLUDED.response_json,
-                        fetched_at = NOW(),
-                        expires_at = EXCLUDED.expires_at,
-                        source_version_id = EXCLUDED.source_version_id
-                    RETURNING source_version_id
-                    """,
-                {**payload, "ttl_hours": ttl_hours},
-            )
-            row = await cur.fetchone()
-        return row[0] if row else None
-
-
-    async def update_smp(self, query_key: str, provider: str, smp: str) -> None:
-        async with connection() as conn, conn.cursor() as cur:
-            await cur.execute(
-                """
-                    UPDATE geocoding_cache
-                    SET smp = %s,
-                        response_json = jsonb_set(
-                            COALESCE(response_json, '{}'::jsonb),
-                            '{smp}',
-                            to_jsonb(%s::text),
-                            true
-                        ),
-                        fetched_at = NOW()
-                    WHERE query_key = %s AND provider = %s
+                SELECT
+                    p.id,
+                    p.smp
+                FROM public.parcels p
+                WHERE p.smp = %s
+                ORDER BY p.source_version_id DESC, p.id
+                LIMIT 1
                 """,
-                (smp, smp, query_key, provider),
+                (normalized_smp,),
             )
 
-    async def delete_expired(self, limit: int = 1000) -> int:
+            parcel_row = await cur.fetchone()
+
+            if parcel_row:
+                parcel_smp = normalize_smp(parcel_row[1]) or normalized_smp
+                return int(parcel_row[0]), parcel_smp
+
+            # ---------------------------------------------------------------
+            # 2. Compatibilidad con formato legacy:
+            #    009-069-012 ↔ 09-069-012
+            #
+            #    Generamos la variante en Python para que PostgreSQL siga
+            #    pudiendo utilizar el índice de parcels.smp.
+            # ---------------------------------------------------------------
+            parts = normalized_smp.split("-")
+
+            if len(parts) == 3 and parts[0].startswith("0"):
+                legacy_section = str(int(parts[0]))
+                legacy_smp = f"{legacy_section}-{parts[1]}-{parts[2]}"
+
+                if legacy_smp != normalized_smp:
+                    await cur.execute(
+                        """
+                        SELECT
+                            p.id,
+                            p.smp
+                        FROM public.parcels p
+                        WHERE p.smp = %s
+                        ORDER BY p.source_version_id DESC, p.id
+                        LIMIT 1
+                        """,
+                        (legacy_smp,),
+                    )
+
+                    parcel_row = await cur.fetchone()
+
+                    if parcel_row:
+                        parcel_smp = normalize_smp(parcel_row[1]) or normalized_smp
+                        return int(parcel_row[0]), parcel_smp
+
+        # ---------------------------------------------------------------
+        # 3. Fallback espacial.
+        #
+        #    No usamos ST_Covers como única estrategia porque el punto de una
+        #    puerta puede estar sobre la vía pública y no dentro del polígono.
+        #
+        #    Usamos KNN (<->) para encontrar rápidamente la parcela candidata
+        #    más cercana utilizando el índice espacial y luego verificamos
+        #    que realmente esté a menos de 50 m.
+        # ---------------------------------------------------------------
+        if latitude is None or longitude is None:
+            return None
+
+        await cur.execute(
+            """
+            WITH input_point AS (
+                SELECT ST_SetSRID(
+                    ST_Point(%s, %s),
+                    4326
+                ) AS geom
+            )
+            SELECT
+                p.id,
+                p.smp,
+                ST_Distance(
+                    p.geometry::geography,
+                    ip.geom::geography
+                ) AS distance_m
+            FROM public.parcels p
+            CROSS JOIN input_point ip
+            WHERE p.geometry IS NOT NULL
+            ORDER BY p.geometry <-> ip.geom
+            LIMIT 1
+            """,
+            (
+                longitude,
+                latitude,
+            ),
+        )
+
+        spatial_row = await cur.fetchone()
+
+        if spatial_row is None:
+            return None
+
+        distance_m = float(spatial_row[2])
+
+        if distance_m > SPATIAL_FALLBACK_DISTANCE_METERS:
+            return None
+
+        parcel_smp = normalize_smp(spatial_row[1])
+
+        if not parcel_smp:
+            return None
+
+        return int(spatial_row[0]), parcel_smp
+
+    async def get(
+    self,
+    query_key: str,
+    provider: str = "USIG",
+    ) -> dict[str, Any] | None:
+        del provider
+
+        async with connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                SELECT
+                    gc.query_key,
+                    gc.input_address,
+                    gc.normalized_street,
+                    gc.street_code,
+                    gc.height,
+                    gc.latitude,
+                    gc.longitude,
+                    gc.smp,
+                    gc.resolved_parcel_id,
+                    gc.response_json,
+                    gc.expires_at,
+                    gc.source_version_id
+                FROM public.geocoding_cache gc
+                JOIN public.source_versions sv
+                ON sv.id = gc.source_version_id
+                JOIN public.sources s
+                ON s.id = sv.source_id
+                WHERE gc.query_key = %s
+                AND s.code = 'usig'
+                AND sv.status = 'active'
+                AND (
+                    gc.expires_at IS NULL
+                    OR gc.expires_at > NOW()
+                )
+                ORDER BY gc.fetched_at DESC
+                LIMIT 1
+                """,
+                (query_key,),
+            )
+
+            row = await cur.fetchone()
+
+            if row is None:
+                return None
+
+            response_json = row[9] or {}
+
+            smp = normalize_smp(row[7])
+
+            if not smp:
+                smp = extract_smp(
+                    {
+                        "smp": None,
+                        "response_json": response_json,
+                    }
+                )
+
+            if not smp:
+                raise ValueError(
+                    "El registro de geocoding_cache no contiene un SMP válido: "
+                    f"query_key={query_key!r}"
+                )
+
+            resolved_parcel_id = row[8]
+
+            # Solo hacemos esta consulta en registros antiguos/incompletos.
+            if resolved_parcel_id is None:
+                coordinates = extract_coordinates(
+                    {
+                        "latitude": row[5],
+                        "longitude": row[6],
+                        "response_json": response_json,
+                    }
+                )
+
+                latitude = coordinates[0] if coordinates else None
+                longitude = coordinates[1] if coordinates else None
+
+                resolved = await self._resolve_parcel_id(
+                    cur,
+                    smp,
+                    latitude,
+                    longitude,
+                )
+
+                if resolved is None:
+                    raise ValueError(
+                        "No se pudo resolver una parcela para el SMP "
+                        f"{smp!r}. query_key={query_key!r}"
+                    )
+
+                resolved_parcel_id, resolved_smp = resolved
+                smp = resolved_smp
+
+                await cur.execute(
+                    """
+                    UPDATE public.geocoding_cache
+                    SET
+                        smp = %s,
+                        resolved_parcel_id = %s
+                    WHERE query_key = %s
+                    AND source_version_id = %s
+                    """,
+                    (
+                        smp,
+                        resolved_parcel_id,
+                        query_key,
+                        row[11],
+                    ),
+                )
+
+            elif normalize_smp(row[7]) != smp:
+                await cur.execute(
+                    """
+                    UPDATE public.geocoding_cache
+                    SET smp = %s
+                    WHERE query_key = %s
+                    AND source_version_id = %s
+                    """,
+                    (
+                        smp,
+                        query_key,
+                        row[11],
+                    ),
+                )
+
+            return {
+                "query_key": row[0],
+                "input_address": row[1],
+                "normalized_street": row[2],
+                "street_code": row[3],
+                "height": row[4],
+                "latitude": row[5],
+                "longitude": row[6],
+                "smp": smp,
+                "resolved_parcel_id": resolved_parcel_id,
+                "response_json": response_json,
+                "expires_at": row[10],
+                "source_version_id": row[11],
+            }
+
+    async def upsert(
+        self,
+        payload: dict[str, Any],
+        ttl_hours: int,
+    ) -> int | None:
+        """
+        Inserta o actualiza un registro del cache.
+
+        Garantías:
+        - SMP válido obligatorio.
+        - resolved_parcel_id obligatorio.
+        - source_version_id activo obligatorio.
+        - Nunca persiste deliberadamente una fila incompleta.
+        """
+        if ttl_hours <= 0:
+            raise ValueError("ttl_hours debe ser mayor que 0")
+
+        response_json = payload.get("response_json") or {}
+
+        # ---------------------------------------------------------------
+        # Extraer SMP
+        # ---------------------------------------------------------------
+        smp = extract_smp(payload)
+
+        coordinates = extract_coordinates(payload)
+
+        latitude = coordinates[0] if coordinates else payload.get("latitude")
+        longitude = coordinates[1] if coordinates else payload.get("longitude")
+
+        async with connection() as conn, conn.cursor() as cur:
+
+            # -----------------------------------------------------------
+            # Resolver parcela
+            # -----------------------------------------------------------
+            resolved = await self._resolve_parcel_id(
+                cur,
+                smp,
+                latitude,
+                longitude,
+            )
+
+            if resolved is None:
+                raise ValueError(
+                    "No se pudo resolver una parcela para el SMP "
+                    f"{smp!r}. No se puede persistir el cache."
+                )
+
+            resolved_parcel_id, resolved_smp = resolved
+
+            # Siempre usamos el SMP que efectivamente representa la parcela
+            # encontrada en la BD.
+            smp = resolved_smp
+
+            # -----------------------------------------------------------
+            # Obtener source_version activa de USIG
+            # -----------------------------------------------------------
+            await cur.execute(
+                """
+                SELECT sv.id
+                FROM public.source_versions sv
+                JOIN public.sources s
+                  ON s.id = sv.source_id
+                WHERE s.code = 'usig'
+                  AND sv.status = 'active'
+                ORDER BY sv.id DESC
+                LIMIT 1
+                """
+            )
+
+            source_row = await cur.fetchone()
+
+            if source_row is None:
+                raise ValueError(
+                    "No existe una source_version activa para USIG."
+                )
+
+            source_version_id = source_row[0]
+
+            params = {
+                **payload,
+                "smp": smp,
+                "resolved_parcel_id": resolved_parcel_id,
+                "response_json": Jsonb(response_json),
+                "source_version_id": source_version_id,
+                "ttl_hours": ttl_hours,
+            }
+
+            await cur.execute(
+                """
+                INSERT INTO public.geocoding_cache (
+                    query_key,
+                    input_address,
+                    normalized_street,
+                    street_code,
+                    height,
+                    latitude,
+                    longitude,
+                    smp,
+                    resolved_parcel_id,
+                    response_json,
+                    fetched_at,
+                    expires_at,
+                    source_version_id
+                )
+                VALUES (
+                    %(query_key)s,
+                    %(input_address)s,
+                    %(normalized_street)s,
+                    %(street_code)s,
+                    %(height)s,
+                    %(latitude)s,
+                    %(longitude)s,
+                    %(smp)s,
+                    %(resolved_parcel_id)s,
+                    %(response_json)s,
+                    NOW(),
+                    NOW() + (
+                        %(ttl_hours)s * INTERVAL '1 hour'
+                    ),
+                    %(source_version_id)s
+                )
+                ON CONFLICT (source_version_id, query_key)
+                DO UPDATE SET
+                    input_address = EXCLUDED.input_address,
+                    normalized_street = EXCLUDED.normalized_street,
+                    street_code = EXCLUDED.street_code,
+                    height = EXCLUDED.height,
+                    latitude = EXCLUDED.latitude,
+                    longitude = EXCLUDED.longitude,
+                    smp = EXCLUDED.smp,
+                    resolved_parcel_id = EXCLUDED.resolved_parcel_id,
+                    response_json = EXCLUDED.response_json,
+                    fetched_at = NOW(),
+                    expires_at = EXCLUDED.expires_at
+                RETURNING source_version_id
+                """,
+                params,
+            )
+
+            row = await cur.fetchone()
+
+        return int(row[0]) if row else None
+
+    async def update_smp(
+        self,
+        query_key: str,
+        provider: str,
+        smp: str,
+    ) -> None:
+        """
+        Actualiza SMP y resolved_parcel_id de un registro existente.
+
+        El SMP se normaliza al formato canónico y la parcela se resuelve
+        antes de ejecutar el UPDATE.
+        """
+        del provider
+
+        normalized_smp = normalize_smp(smp)
+
+        if normalized_smp is None:
+            raise ValueError(f"SMP inválido: {smp!r}")
+
+        async with connection() as conn, conn.cursor() as cur:
+
+            resolved = await self._resolve_parcel_id(
+                cur,
+                normalized_smp,
+            )
+
+            if resolved is None:
+                raise ValueError(
+                    "No existe una parcela para el SMP "
+                    f"{normalized_smp!r}."
+                )
+
+            resolved_parcel_id, resolved_smp = resolved
+
+            await cur.execute(
+                """
+                UPDATE public.geocoding_cache gc
+                SET
+                    smp = %s,
+                    resolved_parcel_id = %s,
+                    response_json = jsonb_set(
+                        COALESCE(
+                            gc.response_json,
+                            '{}'::jsonb
+                        ),
+                        '{smp}',
+                        to_jsonb(%s::text),
+                        true
+                    ),
+                    fetched_at = NOW()
+                FROM public.source_versions sv
+                JOIN public.sources s
+                  ON s.id = sv.source_id
+                WHERE gc.query_key = %s
+                  AND gc.source_version_id = sv.id
+                  AND s.code = 'usig'
+                  AND sv.status = 'active'
+                """,
+                (
+                    resolved_smp,
+                    resolved_parcel_id,
+                    resolved_smp,
+                    query_key,
+                ),
+            )
+
+    async def delete_expired(
+        self,
+        limit: int = 1000,
+    ) -> int:
+        """Elimina registros expirados del cache en lotes."""
         if limit < 1:
             raise ValueError("limit debe ser mayor que 0")
+
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 """
-                    DELETE FROM geocoding_cache
-                    WHERE id IN (
-                        SELECT id
-                        FROM geocoding_cache
-                        WHERE expires_at IS NOT NULL
-                          AND expires_at <= NOW()
-                        ORDER BY expires_at
-                        LIMIT %s
-                    )
-                    """,
+                DELETE FROM public.geocoding_cache
+                WHERE id IN (
+                    SELECT id
+                    FROM public.geocoding_cache
+                    WHERE expires_at IS NOT NULL
+                      AND expires_at <= NOW()
+                    ORDER BY expires_at
+                    LIMIT %s
+                )
+                """,
                 (limit,),
             )
+
             return cur.rowcount
