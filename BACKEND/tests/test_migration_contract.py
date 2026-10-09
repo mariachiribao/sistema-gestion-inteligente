@@ -1,59 +1,57 @@
-"""Protege contratos estructurales importantes de las migraciones y el runtime."""
+"""Protege el contrato estructural del schema MVP definitivo."""
 
-import re
 from pathlib import Path
 
-MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "db" / "migrations"
-SUPABASE_DIR = Path(__file__).resolve().parents[1] / "supabase" / "migrations"
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA_PATH = ROOT / "SGI_SCHEMA_MVP_FINAL.sql"
+MIGRATIONS_DIR = ROOT / "db" / "migrations"
+SUPABASE_DIR = ROOT / "supabase" / "migrations"
 
 
-def test_migrations_have_unique_monotonic_versions():
-    versions = []
-    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
-        match = re.match(r"^(\d+)_", path.name)
-        assert match, f"Nombre de migración inválido: {path.name}"
-        versions.append(int(match.group(1)))
-    assert versions == sorted(set(versions))
-    assert versions and versions[0] == 1
+def test_only_final_baseline_migration_exists():
+    files = sorted(MIGRATIONS_DIR.glob("*.sql"))
+    assert [path.name for path in files] == ["001_schema_mvp_final.sql"]
 
 
-def test_initial_migration_contains_required_extensions():
-    sql = (MIGRATIONS_DIR / "001_initial.sql").read_text(encoding="utf-8")
-    for extension in ("postgis", "vector", "pg_trgm", "pgcrypto", "unaccent"):
-        assert f"CREATE EXTENSION IF NOT EXISTS {extension}" in sql
+def test_final_schema_does_not_depend_on_removed_extension_or_tables():
+    sql = SCHEMA_PATH.read_text(encoding="utf-8")
+    assert "CREATE EXTENSION IF NOT EXISTS pg_trgm" not in sql
+    assert "schema_migrations" not in sql
+    assert "raw JSONB" not in sql
 
 
-def test_embedding_migration_contains_lease_contract():
-    sql = (MIGRATIONS_DIR / "002_embedding_claims.sql").read_text(encoding="utf-8")
-    for token in ("embedding_claim_token", "embedding_claimed_at", "embedding_status"):
-        assert token in sql
+def test_final_schema_has_canonical_territory_model():
+    sql = SCHEMA_PATH.read_text(encoding="utf-8")
+    assert "smp TEXT NOT NULL UNIQUE" in sql
+    assert "parcel_id BIGINT NOT NULL" in sql
+    assert "urban_parcel_rules" in sql
+    assert "parcel_special_districts" in sql
+    assert "resolved_parcel_id BIGINT" in sql
 
 
-def test_provenance_migration_preserves_history():
-    sql = (MIGRATIONS_DIR / "003_provenance_and_audit.sql").read_text(encoding="utf-8")
-    assert "ON DELETE SET NULL" in sql
-    assert "uq_parcels_source_smp" in sql
+def test_final_schema_has_minimal_rag_contract():
+    sql = SCHEMA_PATH.read_text(encoding="utf-8")
+    assert "embedding halfvec(1024)" in sql
+    assert "to_tsvector('spanish', content)" in sql
+    assert "embedding_claim_token UUID" in sql
+    assert "embedding_attempts INTEGER" in sql
+    assert "CREATE INDEX ix_document_chunks_embedding_hnsw" in sql
 
 
-def test_runtime_hardening_migration_adds_cache_provenance_and_cleanup_index():
-    sql = (MIGRATIONS_DIR / "004_runtime_hardening.sql").read_text(encoding="utf-8")
-    assert "source_version_id" in sql
-    assert "ix_geocoding_cache_expires_at" in sql
+def test_final_schema_seeds_operational_usig_version():
+    sql = SCHEMA_PATH.read_text(encoding="utf-8")
+    assert "INSERT INTO source_versions(source_id, version_label, status)" in sql
+    assert "SELECT id, 'rest', 'active'" in sql
+    assert "WHERE code = 'usig'" in sql
 
 
-def test_supabase_migration_contract_contains_runtime_columns():
-    sql = "\n".join(path.read_text(encoding="utf-8") for path in SUPABASE_DIR.glob("*.sql"))
-    for token in (
-        "source_version_id",
-        "embedding_status",
-        "embedding_claim_token",
-        "zona_1",
-        "cpu_base",
-    ):
-        assert token in sql
+def test_supabase_baseline_matches_application_baseline():
+    schema = SCHEMA_PATH.read_text(encoding="utf-8")
+    supabase = (SUPABASE_DIR / "20261008100000_schema_mvp_final.sql").read_text(encoding="utf-8")
+    assert supabase == schema
 
 
 def test_rag_reference_key_uses_stable_chunk_index():
-    rag_path = Path(__file__).resolve().parents[1] / "app" / "repositories" / "rag.py"
+    rag_path = ROOT / "app" / "repositories" / "rag.py"
     source = rag_path.read_text(encoding="utf-8")
-    assert '"reference_key": f"{row[2]}#chunk-{row[1]}"' in source
+    assert 'f"{row[2]}#chunk-{row[1]}"' in source

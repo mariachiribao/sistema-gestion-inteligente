@@ -1,7 +1,5 @@
 """Orquesta USIG, caché y enriquecimiento de una dirección."""
 
-from __future__ import annotations
-
 import asyncio
 import logging
 import re
@@ -18,6 +16,12 @@ SMP_PATTERN = re.compile(r"^\d{2,3}-[A-Z0-9]+-[A-Z0-9]+$", re.IGNORECASE)
 ADDRESS_RE = re.compile(r"^(.*?)\s+(\d+)\s*$")
 
 
+def normalize_smp(value: str) -> str | None:
+    cleaned = re.sub(r"\s*-\s*", "-", value.strip())
+    cleaned = re.sub(r"\s+", "", cleaned).upper()
+    return cleaned if SMP_PATTERN.fullmatch(cleaned) else None
+
+
 def normalize_cache_text(value: str) -> str:
     value = unicodedata.normalize("NFKD", value.casefold())
     value = "".join(char for char in value if not unicodedata.combining(char))
@@ -26,17 +30,34 @@ def normalize_cache_text(value: str) -> str:
 
 
 def extract_smp(value: Any) -> str | None:
-    """Busca un SMP válido sin aceptar cadenas arbitrarias bajo la clave ``smp``."""
+    """Extrae un SMP de las variantes habituales de respuesta de USIG."""
     if isinstance(value, str):
-        cleaned = value.strip()
-        return cleaned if SMP_PATTERN.fullmatch(cleaned) else None
+        return normalize_smp(value)
 
     if isinstance(value, dict):
+        # Caso directo: {"smp": "003-035-019"} o cualquier capitalización.
         for key, item in value.items():
-            if str(key).lower() == "smp":
+            if str(key).casefold() == "smp":
+                if isinstance(item, str):
+                    found = normalize_smp(item)
+                    if found:
+                        return found
                 found = extract_smp(item)
                 if found:
                     return found
+
+        # Algunas respuestas pueden separar la clave catastral en componentes.
+        normalized_keys = {str(key).casefold(): item for key, item in value.items()}
+        section = normalized_keys.get("seccion", normalized_keys.get("sección"))
+        block = normalized_keys.get("manzana")
+        parcel = normalized_keys.get("parcela")
+        if all(item is not None for item in (section, block, parcel)):
+            composed = f"{section}-{block}-{parcel}"
+            found = normalize_smp(composed)
+            if found:
+                return found
+
+        # Recorrer payloads anidados (resultado, parcela, data, etc.).
         for item in value.values():
             found = extract_smp(item)
             if found:
@@ -59,10 +80,12 @@ def _number(value: Any, name: str) -> float:
 
 
 class GeocodingService:
-    """Caso de uso de geocodificación con caché y single-flight por dirección."""
-
-    def __init__(self, usig: USIGClient, repo) -> None:
+    def __init__(self, usig: USIGClient, repo=None) -> None:
         self.usig = usig
+        if repo is None:
+            from app.repositories.geocoding import GeocodingRepository
+
+            repo = GeocodingRepository()
         self.repo = repo
         self._inflight: dict[str, asyncio.Task[GeocodingResult]] = {}
 
@@ -70,15 +93,19 @@ class GeocodingService:
         street, height = self._parse_address(address)
         cache_key = self._normalize_query_key(street, height)
 
-        cached = await self.repo.get_valid(cache_key)
-        if cached:
+        cached = await self.repo.get(cache_key, "USIG")
+        cached_smp = extract_smp(cached.get("smp")) if cached else None
+        if cached and cached_smp:
+            cached["smp"] = cached_smp
             return GeocodingResult.from_cached(cached)
+        if cached:
+            refreshed = await self._refresh_cached_smp(cached)
+            if refreshed is not None:
+                return refreshed
 
         task = self._inflight.get(cache_key)
         if task is None:
-            task = asyncio.create_task(
-                self._geocode_uncached(address, street, height, cache_key)
-            )
+            task = asyncio.create_task(self._geocode_uncached(address, street, height, cache_key))
             self._inflight[cache_key] = task
             task.add_done_callback(lambda done: self._discard_inflight(cache_key, done))
 
@@ -89,11 +116,7 @@ class GeocodingService:
             self._inflight.pop(cache_key, None)
 
     async def _geocode_uncached(
-        self,
-        address: str,
-        street: str,
-        height: int,
-        cache_key: str,
+        self, address: str, street: str, height: int, cache_key: str
     ) -> GeocodingResult:
         normalized = await self.usig.normalize_and_geocode(street, height)
         item = self._extract_first_direction(normalized, address)
@@ -128,44 +151,38 @@ class GeocodingService:
 
         useful_data = {} if isinstance(useful, _SupplementaryFailure) else useful
         adjacent_data = [] if isinstance(adjacent, _SupplementaryFailure) else adjacent
+        smp_value = None if isinstance(smp_raw, _SupplementaryFailure) else extract_smp(smp_raw)
+        raw_smp = None if isinstance(smp_raw, _SupplementaryFailure) else smp_raw
         reverse_data = {} if isinstance(reverse, _SupplementaryFailure) else reverse
-
-        smp_value, smp_raw, smp_resolution = await self._resolve_smp(
-            street_code=street_code,
-            requested_height=normalized_height,
-            smp_raw=smp_raw,
-            reverse_data=reverse_data,
-        )
 
         raw_response = {
             "normalization_geocoding": normalized,
             "wgs84": converted,
-            "smp": smp_raw,
-            "smp_resolution": smp_resolution,
+            "smp": raw_smp,
+            "gkba": {"x": gkba_x, "y": gkba_y},
+            "useful_data": useful_data,
+            "adjacent_streets": adjacent_data,
+            "reverse_geocoding": reverse_data,
+            "warnings": warning_codes,
+            "provider_version": "rest+geocoder2.2",
+        }
+        payload = {
+            "query_key": cache_key,
+            "input_address": address,
+            "normalized_street": normalized_street,
+            "street_code": street_code,
+            "height": normalized_height,
+            "latitude": latitude,
+            "longitude": longitude,
+            "smp": smp_value,
+            "response_json": raw_response,
         }
         ttl = (
             settings.usig_partial_cache_ttl_hours
             if warning_codes
             else settings.usig_cache_ttl_hours
         )
-
-        source_version_id = await self.repo.upsert(
-            query_key=cache_key,
-            input_address=address,
-            normalized_street=normalized_street,
-            street_code=street_code,
-            height=normalized_height,
-            gkba_x=gkba_x,
-            gkba_y=gkba_y,
-            latitude=latitude,
-            longitude=longitude,
-            smp=smp_value,
-            useful_data=useful_data,
-            adjacent_streets=adjacent_data,
-            reverse_geocoding=reverse_data,
-            response_json={**raw_response, "warnings": warning_codes},
-            ttl_hours=ttl,
-        )
+        source_version_id = await self.repo.upsert(payload, ttl)
 
         return GeocodingResult(
             input_address=address,
@@ -184,6 +201,30 @@ class GeocodingService:
             usig_raw=raw_response,
             warnings=warning_codes,
         )
+
+
+    async def _refresh_cached_smp(self, cached: dict[str, Any]) -> GeocodingResult | None:
+        """Completa una entrada de caché parcial sin repetir toda la geocodificación."""
+        street_code = cached.get("street_code")
+        height = cached.get("height")
+        if street_code is None or height is None:
+            return None
+
+        smp_raw = await self._fetch_smp(int(street_code), int(height))
+        if isinstance(smp_raw, _SupplementaryFailure):
+            return None
+
+        smp_value = extract_smp(smp_raw)
+        if not smp_value:
+            logger.warning(
+                "USIG respondió al endpoint SMP pero no se pudo extraer un SMP: %r",
+                smp_raw,
+            )
+            return None
+
+        await self.repo.update_smp(cached["query_key"], "USIG", smp_value)
+        cached["smp"] = smp_value
+        return GeocodingResult.from_cached(cached)
 
     async def _fetch_useful_data(self, x: float, y: float):
         try:
@@ -207,109 +248,6 @@ class GeocodingService:
             logger.warning("USIG SMP falló: %s", exc)
             return _SupplementaryFailure("usig_smp_unavailable")
 
-    async def _resolve_smp(
-        self,
-        *,
-        street_code: int,
-        requested_height: int,
-        smp_raw: Any,
-        reverse_data: dict[str, Any],
-    ) -> tuple[str | None, Any, dict[str, Any]]:
-        """Resuelve el SMP sin perder el resultado bruto de USIG.
-
-        USIG puede geocodificar una altura interpolada aunque esa puerta no exista.
-        En ese caso /smp puede devolver ``ErrorPuertaInexistente``. Como el reverse
-        geocoding ya nos devuelve la puerta oficial/parcela asociada al punto,
-        intentamos primero esa puerta y finalmente usamos su parcela si ya tiene
-        formato SMP válido.
-        """
-        if isinstance(smp_raw, _SupplementaryFailure):
-            reverse_smp = self._extract_reverse_smp(reverse_data)
-            if reverse_smp:
-                return reverse_smp, None, {
-                    "status": "resolved",
-                    "source": "reverse_geocoding_parcela",
-                    "reason": smp_raw.code,
-                    "requested_height": requested_height,
-                }
-            return None, None, {
-                "status": "unavailable",
-                "source": "usig_smp",
-                "code": smp_raw.code,
-            }
-
-        direct_smp = extract_smp(smp_raw)
-        if direct_smp:
-            return direct_smp, smp_raw, {
-                "status": "resolved",
-                "source": "usig_smp",
-                "height": requested_height,
-            }
-
-        fallback_height = self._extract_reverse_door_height(reverse_data)
-        fallback_raw = None
-
-        if fallback_height is not None and fallback_height != requested_height:
-            try:
-                fallback_raw = await self.usig.smp(street_code, fallback_height)
-            except USIGClientError as exc:
-                logger.warning(
-                    "USIG SMP de puerta oficial falló para calle=%s altura=%s: %s",
-                    street_code,
-                    fallback_height,
-                    exc,
-                )
-            else:
-                fallback_smp = extract_smp(fallback_raw)
-                if fallback_smp:
-                    return fallback_smp, smp_raw, {
-                        "status": "resolved",
-                        "source": "usig_smp_official_door",
-                        "requested_height": requested_height,
-                        "official_door_height": fallback_height,
-                        "fallback_response": fallback_raw,
-                    }
-
-        reverse_smp = self._extract_reverse_smp(reverse_data)
-        if reverse_smp:
-            return reverse_smp, smp_raw, {
-                "status": "resolved",
-                "source": "reverse_geocoding_parcela",
-                "requested_height": requested_height,
-                "official_door_height": fallback_height,
-            }
-
-        return None, smp_raw, {
-            "status": "unresolved",
-            "source": "usig_smp",
-            "requested_height": requested_height,
-            "official_door_height": fallback_height,
-        }
-
-    @staticmethod
-    def _extract_reverse_door_height(reverse_data: dict[str, Any]) -> int | None:
-        if not isinstance(reverse_data, dict):
-            return None
-
-        door = reverse_data.get("puerta")
-        if not isinstance(door, str):
-            return None
-
-        match = re.search(r"(?:^|\s)(\d+)\s*$", door.strip())
-        if not match:
-            return None
-
-        try:
-            return int(match.group(1))
-        except ValueError:
-            return None
-
-    @staticmethod
-    def _extract_reverse_smp(reverse_data: dict[str, Any]) -> str | None:
-        if not isinstance(reverse_data, dict):
-            return None
-        return extract_smp(reverse_data.get("parcela"))
-
     async def _fetch_reverse_geocoding(self, longitude: float, latitude: float):
         try:
             return await self.usig.reverse_geocoding(longitude, latitude)
@@ -318,13 +256,7 @@ class GeocodingService:
             return _SupplementaryFailure("usig_reverse_geocoding_unavailable")
 
     @staticmethod
-    def _read_coordinate(
-        data: dict[str, Any],
-        keys: tuple[str, ...],
-        name: str,
-    ) -> float:
-        if not isinstance(data, dict):
-            raise ValueError(f"USIG no devolvió '{name}'.")
+    def _read_coordinate(data: dict[str, Any], keys: tuple[str, ...], name: str) -> float:
         for key in keys:
             if key in data and data[key] not in (None, ""):
                 return _number(data[key], name)
@@ -346,8 +278,7 @@ class GeocodingService:
 
     @staticmethod
     def _extract_first_direction(
-        normalized: dict[str, Any],
-        original_address: str,
+        normalized: dict[str, Any], original_address: str
     ) -> dict[str, Any]:
         items = (
             normalized.get("Normalizacion", {})
@@ -359,8 +290,8 @@ class GeocodingService:
         return items[0]
 
     @staticmethod
-    def map_url(result: GeocodingResult | None) -> str | None:
-        if result is None or result.latitude is None or result.longitude is None:
+    def map_url(result: GeocodingResult) -> str | None:
+        if result.latitude is None or result.longitude is None:
             return None
         return (
             "https://mapa.usig.buenosaires.gob.ar/"

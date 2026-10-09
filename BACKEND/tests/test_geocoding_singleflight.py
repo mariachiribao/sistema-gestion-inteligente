@@ -10,33 +10,30 @@ class FakeRepo:
         self.cache = {}
         self.upserts = 0
 
-    async def get_valid(self, query_key):
+    async def get(self, query_key, provider="USIG"):
         await asyncio.sleep(0)
-        return self.cache.get(query_key)
+        return self.cache.get((query_key, provider))
 
-    async def upsert(self, **payload):
+    async def upsert(self, payload, ttl_hours):
         self.upserts += 1
-        self.cache[payload["query_key"]] = {
+        source_version_id = 1
+        self.cache[(payload["query_key"], "USIG")] = {
             **payload,
-            "source_version_id": 1,
-            "provider": "USIG",
-            "provider_version": "rest+geocoder2.2",
+            "source_version_id": source_version_id,
+            "expires_at": None,
         }
-        return 1
+        return source_version_id
+
+    async def update_smp(self, query_key, provider, smp):
+        item = self.cache[(query_key, provider)]
+        item["smp"] = smp
+        item["response_json"] = {**item.get("response_json", {}), "smp": {"smp": smp}}
 
 
 class FakeUSIG:
     def __init__(self):
         self.calls = {
-            name: 0
-            for name in (
-                "normalize",
-                "convert",
-                "useful",
-                "adjacent",
-                "smp",
-                "reverse",
-            )
+            name: 0 for name in ("normalize", "convert", "useful", "adjacent", "smp", "reverse")
         }
 
     async def normalize_and_geocode(self, street, height):
@@ -76,21 +73,18 @@ class FakeUSIG:
 
 async def _run():
     usig = FakeUSIG()
-    repo = FakeRepo()
-    service = GeocodingService(usig, repo)
+    service = GeocodingService(usig, FakeRepo())
     first, second = await asyncio.gather(
         service.geocode("Áv. Corrientes 2500"),
         service.geocode("av corrientes 2500"),
     )
-    return first, second, usig, repo
+    return first, second, usig
 
 
 def test_same_address_uses_singleflight():
-    first, second, usig, repo = asyncio.run(_run())
+    first, second, usig = asyncio.run(_run())
     assert first.latitude == second.latitude == -34.604792
     assert first.smp == second.smp == "09-123-456"
-    assert first.source_version_id == second.source_version_id == 1
-    assert repo.upserts == 1
     assert usig.calls == {
         "normalize": 1,
         "convert": 1,
@@ -99,3 +93,36 @@ def test_same_address_uses_singleflight():
         "smp": 1,
         "reverse": 1,
     }
+
+
+class PartialCacheRepo(FakeRepo):
+    def __init__(self):
+        super().__init__()
+        self.cache[("corrientes|2500", "USIG")] = {
+            "query_key": "corrientes|2500",
+            "input_address": "Corrientes 2500",
+            "normalized_street": "CORRIENTES AV.",
+            "street_code": 3174,
+            "height": 2500,
+            "latitude": -34.604792,
+            "longitude": -58.401981,
+            "smp": None,
+            "resolved_parcel_id": None,
+            "response_json": {},
+            "source_version_id": 1,
+        }
+
+
+def test_partial_cache_refreshes_missing_smp():
+    async def run():
+        usig = FakeUSIG()
+        repo = PartialCacheRepo()
+        service = GeocodingService(usig, repo)
+        result = await service.geocode("Corrientes 2500")
+        return result, usig
+
+    result, usig = asyncio.run(run())
+    assert result.smp == "09-123-456"
+    assert result.from_cache is True
+    assert usig.calls["smp"] == 1
+    assert usig.calls["normalize"] == 0

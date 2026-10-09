@@ -1,76 +1,54 @@
-"""Protege contratos estructurales importantes de las migraciones."""
+"""Protege el contrato territorial y su alineación con el schema definitivo."""
 
-import re
 from pathlib import Path
 
-MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "db" / "migrations"
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA = (ROOT / "SGI_SCHEMA_MVP_FINAL.sql").read_text(encoding="utf-8")
 
 
-def test_migrations_have_unique_monotonic_versions():
-    versions = []
-    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
-        match = re.match(r"^(\d+)_", path.name)
-        assert match, f"Nombre de migración inválido: {path.name}"
-        versions.append(int(match.group(1)))
-    assert versions == sorted(set(versions))
-    assert versions and versions[0] == 1
+def test_territory_repository_uses_parcel_id_relations():
+    source = (ROOT / "app/repositories/territory.py").read_text(encoding="utf-8")
+    assert "upr.parcel_id = %s" in source
+    assert "lu.parcel_id = %s" in source
+    assert "seccion" not in source
+    assert "manzana" not in source
+    assert "raw" not in source
 
 
-def test_initial_migration_contains_required_extensions():
-    sql = (MIGRATIONS_DIR / "001_initial.sql").read_text(encoding="utf-8")
-    for extension in ("postgis", "vector", "pg_trgm", "pgcrypto", "unaccent"):
-        assert f"CREATE EXTENSION IF NOT EXISTS {extension}" in sql
+def test_territory_schema_does_not_duplicate_cadastral_parts():
+    parcels_body = SCHEMA.split("CREATE TABLE parcels (", 1)[1].split("CREATE INDEX ix_parcels_geometry", 1)[0]
+    urban_body = SCHEMA.split("CREATE TABLE urban_parcel_rules (", 1)[1].split("CREATE TABLE parcel_special_districts", 1)[0]
+    assert "seccion" not in parcels_body.lower()
+    assert "manzana" not in parcels_body.lower()
+    assert "parcela" not in urban_body.lower()
 
 
-def test_embedding_migration_contains_lease_contract():
-    sql = (MIGRATIONS_DIR / "002_embedding_claims.sql").read_text(encoding="utf-8")
-    for token in ("embedding_claim_token", "embedding_claimed_at", "embedding_status"):
-        assert token in sql
+def test_territory_schema_keeps_special_districts_separately():
+    assert "CREATE TABLE parcel_special_districts" in SCHEMA
+    assert "dist_1_grp" not in SCHEMA
+    assert "dist_4_esp" not in SCHEMA
 
 
-def test_provenance_migration_preserves_history():
-    sql = (MIGRATIONS_DIR / "003_provenance_and_audit.sql").read_text(encoding="utf-8")
-    assert "ON DELETE SET NULL" in sql
-    assert "uq_parcels_source_smp" in sql
+def test_postgis_check_is_implemented():
+    source = (ROOT / "app/repositories/territory.py").read_text(encoding="utf-8")
+    assert "async def postgis_point_check" in source
+    assert "ST_Covers" in source
 
 
-def test_runtime_hardening_migration_adds_cache_provenance_and_cleanup_index():
-    sql = (MIGRATIONS_DIR / "004_runtime_hardening.sql").read_text(encoding="utf-8")
-    assert "source_version_id" in sql
-    assert "ix_geocoding_cache_expires_at" in sql
+def test_final_ingestion_targets_only_final_columns():
+    source = (ROOT / "scripts" / "ingest_csv.py").read_text(encoding="utf-8")
+    assert "raw" not in source
+    assert "zona_1" not in source
+    assert "cpu_base" not in source
+    urban = (ROOT / "ingestion" / "ingest_codigo_urbanistico.py").read_text(encoding="utf-8")
+    assert "INSERT INTO parcels(smp, partida_ma, barrio_id, geometry, source_version_id)" not in urban
+    assert "INSERT INTO urban_parcel_rules" in urban
 
 
-def test_rag_reference_key_uses_stable_chunk_index():
-    rag_path = Path(__file__).resolve().parents[1] / "app" / "repositories" / "rag.py"
-    source = rag_path.read_text(encoding="utf-8")
-    assert 'f"{row[2]}#chunk-{row[1]}"' in source
-
-
-def test_urban_simplification_migration_preserves_raw_and_curated_fields():
-    path = MIGRATIONS_DIR / "005_simplify_urban_parcel_rules.sql"
-    sql = path.read_text(encoding="utf-8")
-    assert "COALESCE(raw, '{}'::jsonb)" in sql
-    for token in (
-        "DROP COLUMN IF EXISTS uni_edif_1",
-        "DROP COLUMN IF EXISTS dist_1_grp",
-        "DROP COLUMN IF EXISTS microcentr",
-    ):
-        assert token in sql
-
-
-def test_supabase_runtime_migrations_cover_embedding_claims():
-    path = MIGRATIONS_DIR.parents[1] / "supabase" / "migrations" / "20261005094000_004_embedding_claims.sql"
-    sql = path.read_text(encoding="utf-8")
-    for token in ("embedding_status", "embedding_claim_token", "embedding_attempts", "embedding_error"):
-        assert token in sql
-
-
-
-def test_urban_ingestion_declares_curated_columns_only():
-    from pathlib import Path
-
-    source = (Path(__file__).resolve().parents[1] / "scripts" / "ingest_csv.py").read_text(encoding="utf-8")
-    for token in ("uso_1", "uso_2", "uso_3", "zona_1", "zona_2", "cpu_base", "cpu_obs"):
-        assert f'"{token}"' in source
-    assert '"uni_edif_1"' not in source
-    assert '"dist_1_grp"' not in source
+def test_rag_and_pdf_ingestion_do_not_store_chunk_metadata_duplicates():
+    rag = (ROOT / "app/repositories/rag.py").read_text(encoding="utf-8")
+    pdf = (ROOT / "ingestion/ingest_pdf.py").read_text(encoding="utf-8")
+    assert "dc.metadata" not in rag
+    assert "metadata =" not in pdf
+    assert "metadata)" not in pdf
+    assert "content_tsv" not in rag

@@ -26,10 +26,10 @@ def main() -> None:
             while True:
                 cur.execute(
                     """
-                    DELETE FROM public.geocoding_cache
+                    DELETE FROM geocoding_cache
                     WHERE id IN (
                         SELECT id
-                        FROM public.geocoding_cache
+                        FROM geocoding_cache
                         WHERE expires_at IS NOT NULL AND expires_at <= NOW()
                         ORDER BY expires_at
                         LIMIT %s

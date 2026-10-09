@@ -1,0 +1,39 @@
+{
+  "request_id": "00000000-0000-4000-8000-000000000002",
+  "status": "partial",
+  "query": {
+    "address_input": "Dirección de prueba, CABA",
+    "address_normalized": "DIRECCION NORMALIZADA 100"
+  },
+  "location": {
+    "latitude": -34.600000,
+    "longitude": -58.400000,
+    "crs": "EPSG:4326"
+  },
+  "territory": {
+    "parcel": {
+      "smp": null,
+      "partida_ma": null,
+      "geometry": null
+    },
+    "administrative": {
+      "barrio": null,
+      "comuna": null
+    },
+    "urbanism": {
+      "status": "unavailable",
+      "mixturas": [],
+      "special_districts": [],
+      "source": { "code": "codigo_urbanistico", "version": null }
+    }
+  },
+  "resolution": {
+    "parcel_match_method": null,
+    "warnings": ["PARCEL_NOT_RESOLVED", "URBAN_RULES_UNAVAILABLE"]
+  },
+  "sources": [
+    { "code": "usig", "version": "rest" },
+    { "code": "parcelas", "version": null },
+    { "code": "codigo_urbanistico", "version": null }
+  ]
+}

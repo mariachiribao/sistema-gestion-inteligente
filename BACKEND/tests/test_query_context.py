@@ -13,6 +13,7 @@ def test_query_context_defaults_and_serializes():
         "parcela": None,
         "reglas_urbanisticas": [],
         "usos_suelo": [],
+        "compatibilidad_urbanistica": None,
     }
     assert payload["fuentes"] == []
 

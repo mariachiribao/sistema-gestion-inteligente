@@ -1,184 +1,181 @@
-"""Smoke check de PostgreSQL/Supabase, PostGIS y pgvector para el MVP."""
+"""Audita que la base implemente el contrato del schema MVP definitivo."""
 
 from __future__ import annotations
 
-import psycopg
+import asyncio
+import sys
+import selectors
+from collections import defaultdict
+
+from psycopg import AsyncConnection
 
 from app.core.config import settings
 
-REQUIRED_EXTENSIONS = {"postgis", "vector", "pg_trgm", "pgcrypto", "unaccent"}
-REQUIRED_TABLES = {
+EXPECTED_TABLES = {
     "sources",
     "source_versions",
     "source_resources",
-    "ai_models",
-    "geocoding_cache",
+    "comunas",
+    "barrios",
     "parcels",
     "urban_parcel_rules",
+    "parcel_special_districts",
     "land_use_observations",
+    "geocoding_cache",
     "activities",
     "activity_aliases",
+    "activity_use_rules",
     "procedures",
     "activity_procedures",
     "procedure_rules",
     "procedure_requirements",
     "procedure_documents",
     "procedure_steps",
+    "ai_models",
     "documents",
     "document_chunks",
     "query_runs",
     "query_evidence",
 }
 
-REQUIRED_COLUMNS = {
-    "geocoding_cache": {"source_version_id"},
-    "urban_parcel_rules": {"zona_1", "zona_2", "uso_1", "uso_2", "uso_3", "cpu_base", "cpu_obs"},
-    "document_chunks": {
-        "embedding_status",
-        "embedding_claimed_at",
-        "embedding_claim_token",
-        "embedding_attempts",
-        "embedding_error",
+EXPECTED_COLUMNS = {
+    "parcels": {"id", "smp", "partida_ma", "barrio_id", "geometry", "source_version_id"},
+    "urban_parcel_rules": {
+        "id", "parcel_id", "source_version_id", "uso_1", "uso_2", "uso_3"
     },
-    "query_evidence": {"source_version_id"},
+    "parcel_special_districts": {
+        "id", "parcel_id", "source_version_id", "group_code", "special_code"
+    },
+    "land_use_observations": {
+        "id", "source_record_id", "parcel_id", "source_version_id", "tipo1", "tipo2",
+        "estado", "pisos", "obs", "anio", "geometry"
+    },
+    "geocoding_cache": {
+        "id", "query_key", "input_address", "normalized_street", "street_code", "height",
+        "latitude", "longitude", "smp", "resolved_parcel_id", "response_json", "fetched_at",
+        "expires_at", "source_version_id"
+    },
+    "document_chunks": {
+        "id", "document_id", "chunk_index", "content", "heading_path", "page_from",
+        "page_to", "embedding", "embedding_model_id", "embedded_at", "embedding_status",
+        "embedding_claimed_at", "embedding_claim_token", "embedding_attempts", "embedding_error"
+    },
+}
+
+FORBIDDEN_LEGACY_COLUMNS = {
+    "parcels": {"seccion", "manzana", "parcela", "barrio", "comuna", "attributes"},
+    "urban_parcel_rules": {
+        "smp", "seccion", "manzana", "parcela", "barrio", "comuna", "raw", "zona_1",
+        "zona_2", "cpu_base", "cpu_obs", "uni_edif_1", "uni_edif_2", "uni_edif_3", "uni_edif_4",
+    },
+    "land_use_observations": {"smp", "barrio", "calle", "puerta", "smp_idem", "gp_q", "unificado"},
+    "document_chunks": {"metadata", "content_tsv"},
 }
 
 
+def main() -> int:
+    return asyncio.run(
+        _main(),
+        loop_factory=lambda: asyncio.SelectorEventLoop(
+            selectors.SelectSelector()
+        ),
+    )
 
-def main() -> None:
-    with psycopg.connect(settings.require_database_url()) as conn:
-        database, version = conn.execute(
-            "SELECT current_database(), version()"
-        ).fetchone()
 
-        extensions = {
-            name for (name,) in conn.execute(
-                "SELECT extname FROM pg_extension"
-            ).fetchall()
-        }
-
-        tables = {
-            name for (name,) in conn.execute(
+async def _main() -> int:
+    errors: list[str] = []
+    async with await AsyncConnection.connect(settings.database_url) as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
                 """
-                SELECT tablename
-                FROM pg_tables
-                WHERE schemaname = 'public'
+                SELECT table_name
+                FROM information_schema.tables
+                WHERE table_schema = 'public'
                 """
-            ).fetchall()
-        }
+            )
+            tables = {row[0] for row in await cur.fetchall()}
 
-        column_rows = conn.execute(
-            """
-            SELECT table_name, column_name
-            FROM information_schema.columns
-            WHERE table_schema = 'public'
-            """
-        ).fetchall()
-        columns_by_table: dict[str, set[str]] = {}
-        for table_name, column_name in column_rows:
-            columns_by_table.setdefault(table_name, set()).add(column_name)
+            missing_tables = sorted(EXPECTED_TABLES - tables)
+            if missing_tables:
+                errors.append(f"Tablas faltantes: {missing_tables}")
 
-        models = conn.execute(
-            """
-            SELECT provider, model_name, model_type, dimension, is_active
-            FROM public.ai_models
-            ORDER BY id
-            """
-        ).fetchall()
+            await cur.execute(
+                """
+                SELECT table_name, column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                """
+            )
+            columns_by_table: dict[str, set[str]] = defaultdict(set)
+            for table, column in await cur.fetchall():
+                columns_by_table[table].add(column)
 
-        activity_count = conn.execute(
-            "SELECT COUNT(*) FROM public.activities"
-        ).fetchone()[0]
+            for table, expected in EXPECTED_COLUMNS.items():
+                missing = sorted(expected - columns_by_table[table])
+                if missing:
+                    errors.append(f"Columnas faltantes en {table}: {missing}")
 
-        source_versions = conn.execute(
-            """
-            SELECT s.code, sv.id, sv.version_label, sv.status
-            FROM public.source_versions sv
-            JOIN public.sources s ON s.id = sv.source_id
-            ORDER BY sv.id
-            """
-        ).fetchall()
+            for table, forbidden in FORBIDDEN_LEGACY_COLUMNS.items():
+                present = sorted(forbidden & columns_by_table[table])
+                if present:
+                    errors.append(f"Columnas legacy todavía presentes en {table}: {present}")
 
-        embedding_row = conn.execute(
-            """
-            SELECT format_type(a.atttypid, a.atttypmod)
-            FROM pg_attribute a
-            JOIN pg_class c ON c.oid = a.attrelid
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public'
-              AND c.relname = 'document_chunks'
-              AND a.attname = 'embedding'
-              AND NOT a.attisdropped
-            """
-        ).fetchone()
-        embedding_type = embedding_row[0] if embedding_row else None
+            await cur.execute(
+                "SELECT extname FROM pg_extension WHERE extname IN ('postgis','vector','unaccent','pgcrypto')"
+            )
+            extensions = {row[0] for row in await cur.fetchall()}
+            missing_extensions = sorted({"postgis", "vector", "unaccent", "pgcrypto"} - extensions)
+            if missing_extensions:
+                errors.append(f"Extensiones faltantes: {missing_extensions}")
 
-        required_seed_checks = {
-            "source_usig": conn.execute(
-                "SELECT EXISTS (SELECT 1 FROM public.sources WHERE code='usig')"
-            ).fetchone()[0],
-            "activity_1_5": conn.execute(
-                "SELECT EXISTS (SELECT 1 FROM public.activities WHERE code='1.5')"
-            ).fetchone()[0],
-            "alias_cafeteria": conn.execute(
-                "SELECT EXISTS (SELECT 1 FROM public.activity_aliases WHERE normalized_alias='cafeteria')"
-            ).fetchone()[0],
-            "embedding_model": conn.execute(
-                """SELECT EXISTS (
-                       SELECT 1 FROM public.ai_models
-                       WHERE provider='ollama' AND model_name='bge-m3'
-                         AND model_type='embedding' AND dimension=%s AND is_active
-                   )""",
-                (settings.embedding_dimension,),
-            ).fetchone()[0],
-        }
+            await cur.execute(
+                "SELECT format_type(a.atttypid, a.atttypmod) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname='document_chunks' AND a.attname='embedding' AND a.attnum>0"
+            )
+            embedding_type = (await cur.fetchone() or [None])[0]
+            if embedding_type != "halfvec(1024)":
+                errors.append(f"Tipo de embedding inesperado: {embedding_type!r}; esperado halfvec(1024)")
 
-    missing_extensions = REQUIRED_EXTENSIONS - extensions
-    missing_tables = REQUIRED_TABLES - tables
-    missing_columns = {
-        table: sorted(columns - columns_by_table.get(table, set()))
-        for table, columns in REQUIRED_COLUMNS.items()
-        if columns - columns_by_table.get(table, set())
-    }
+            await cur.execute(
+                """
+                SELECT COUNT(*)
+                FROM sources s
+                LEFT JOIN source_versions sv
+                  ON sv.source_id = s.id
+                 AND sv.status = 'active'
+                WHERE s.code = 'usig'
+                  AND sv.id IS NULL
+                """
+            )
+            usig_without_active = (await cur.fetchone() or [0])[0]
+            if usig_without_active:
+                errors.append("USIG no tiene source_version activa")
 
-    print(f"Database: {database}")
-    print(f"PostgreSQL: {version.split(',')[0]}")
-    print(f"Extensiones presentes: {sorted(extensions & REQUIRED_EXTENSIONS)}")
-    print(f"Tablas requeridas: {len(REQUIRED_TABLES)}")
-    print(f"Actividades catalogadas: {activity_count}")
-    print("Source versions:")
-    for source_version in source_versions:
-        print(f"  - {source_version}")
-    print(f"Tipo de embedding en DB: {embedding_type}")
-    print("Modelos:")
-    for model in models:
-        print(f"  - {model}")
+            await cur.execute("SELECT COUNT(*) FROM activities")
+            activity_count = (await cur.fetchone() or [0])[0]
+            await cur.execute("SELECT COUNT(*) FROM parcels")
+            parcel_count = (await cur.fetchone() or [0])[0]
+            await cur.execute("SELECT COUNT(*) FROM urban_parcel_rules")
+            urban_rule_count = (await cur.fetchone() or [0])[0]
+            await cur.execute("SELECT COUNT(*) FROM activity_use_rules")
+            activity_rule_count = (await cur.fetchone() or [0])[0]
+            await cur.execute("SELECT COUNT(*) FROM document_chunks")
+            chunk_count = (await cur.fetchone() or [0])[0]
 
-    expected_vector_type = f"vector({settings.embedding_dimension})"
-    accepted_vector_types = {
-        expected_vector_type,
-        f"extensions.{expected_vector_type}",
-    }
-    if embedding_type not in accepted_vector_types:
-        raise SystemExit(
-            f"DIMENSIÓN DE EMBEDDING INCONSISTENTE: DB={embedding_type}, "
-            f"config={expected_vector_type}"
-        )
+    print(f"Actividades: {activity_count}")
+    print(f"Parcelas: {parcel_count}")
+    print(f"Reglas territoriales: {urban_rule_count}")
+    print(f"Reglas de usos: {activity_rule_count}")
+    print(f"Chunks documentales: {chunk_count}")
 
-    if missing_extensions or missing_tables or missing_columns:
-        raise SystemExit(
-            "DB INCOMPLETA. "
-            f"Extensiones faltantes={sorted(missing_extensions)}; "
-            f"tablas faltantes={sorted(missing_tables)}; "
-            f"columnas faltantes={missing_columns}"
-        )
+    if errors:
+        print("DB INCOMPLETA:")
+        for error in errors:
+            print(f"- {error}")
+        return 1
 
-    missing_seed_data = [name for name, present in required_seed_checks.items() if not present]
-    if missing_seed_data:
-        raise SystemExit(f"DATOS BASE DEL MVP FALTANTES: {missing_seed_data}")
-
-    print("DB CHECK: OK")
+    print("DB OK: schema MVP definitivo compatible.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

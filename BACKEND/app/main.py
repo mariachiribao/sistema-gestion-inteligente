@@ -1,4 +1,4 @@
-"""Punto de entrada FastAPI y composition root del backend."""
+"""Punto de entrada FastAPI y composición de dependencias compartidas por proceso."""
 
 import logging
 import time
@@ -17,11 +17,13 @@ from app.core.database import async_pool, close_pool, open_pool
 from app.core.logging import configure_logging
 from app.integrations.ollama import OllamaClient
 from app.integrations.usig import USIGClient
-from app.repositories.geocoding_cache import GeocodingCacheRepository
-from app.repositories.territory import TerritoryRepository
 from app.services.geocoding import GeocodingService
 from app.services.query import QueryService
+from app.repositories.activity import ActivityRepository
+from app.repositories.territory import TerritoryRepository
+from app.repositories.urban_uses import UrbanUseRuleRepository
 from app.services.territory import TerritoryService
+from app.services.urban_evaluation import UrbanEvaluationService
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +36,11 @@ async def lifespan(app: FastAPI):
     ollama: OllamaClient | None = None
 
     try:
+        # Database
         await open_pool()
-        pool = async_pool()
-        app.state.db_pool = pool
+        app.state.db_pool = async_pool()
 
+        # External clients
         usig = USIGClient(
             settings.usig_rest_url,
             settings.usig_root_url,
@@ -46,6 +49,7 @@ async def lifespan(app: FastAPI):
             max_retries=settings.usig_max_retries,
             max_concurrency=settings.usig_max_concurrency,
         )
+
         ollama = OllamaClient(
             settings.ollama_base_url,
             settings.ollama_chat_model,
@@ -57,34 +61,44 @@ async def lifespan(app: FastAPI):
             embed_max_concurrency=settings.ollama_embed_max_concurrency,
         )
 
-        cache_repository = GeocodingCacheRepository(
-            pool,
-            provider="USIG",
-            provider_version="rest+geocoder2.2",
-        )
-        geocoding_service = GeocodingService(usig, cache_repository)
-
-        territory_repository = TerritoryRepository()
-        territory_service = TerritoryService(territory_repository)
-
+        # Application services
         app.state.usig = usig
         app.state.ollama = ollama
-        app.state.geocoding_cache_repository = cache_repository
-        app.state.geocoding_service = geocoding_service
+
+        app.state.geocoding_service = GeocodingService(
+            usig,
+        )
+
+        territory_repository = TerritoryRepository(app.state.db_pool)
+        territory_service = TerritoryService(territory_repository)
+        urban_use_rule_repository = UrbanUseRuleRepository(app.state.db_pool)
+
+        activity_repository = ActivityRepository()
+        urban_evaluation_service = UrbanEvaluationService(
+            activity_repository,
+            urban_use_rule_repository,
+        )
+
         app.state.territory_repository = territory_repository
         app.state.territory_service = territory_service
+        app.state.urban_evaluation_service = urban_evaluation_service
+
         app.state.query_service = QueryService(
+            app.state.geocoding_service,
             ollama,
-            geocoding_service,
             territory_service,
+            urban_evaluation_service,
         )
 
         yield
+
     finally:
         if ollama is not None:
             await ollama.close()
+
         if usig is not None:
             await usig.close()
+
         await close_pool()
 
 
@@ -97,21 +111,34 @@ app = FastAPI(
     openapi_url="/openapi.json" if settings.docs_enabled else None,
 )
 
+
 allowed_hosts = settings.allowed_host_list()
+
 if allowed_hosts:
     app.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=allowed_hosts,
     )
 
-app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(
+    GZipMiddleware,
+    minimum_size=1000,
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list(),
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
-    expose_headers=["X-Request-ID", "X-Process-Time-ms"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Request-ID",
+    ],
+    expose_headers=[
+        "X-Request-ID",
+        "X-Process-Time-ms",
+    ],
 )
 
 
@@ -121,9 +148,14 @@ async def security_and_request_context(
     call_next,
 ) -> Response:
     raw_id = request.headers.get("x-request-id")
+
     try:
-        request_id = uuid.UUID(raw_id) if raw_id else uuid.uuid4()
-    except (ValueError, AttributeError):
+        request_id = (
+            uuid.UUID(raw_id)
+            if raw_id
+            else uuid.uuid4()
+        )
+    except ValueError:
         return Response(
             content='{"detail":"invalid_request_id"}',
             status_code=400,
@@ -131,11 +163,15 @@ async def security_and_request_context(
         )
 
     request.state.request_id = request_id
+
     start = time.perf_counter()
 
     response = await call_next(request)
 
-    elapsed_ms = (time.perf_counter() - start) * 1000
+    elapsed_ms = (
+        time.perf_counter() - start
+    ) * 1000
+
     logger.info(
         "http method=%s path=%s status=%s duration_ms=%.1f request_id=%s",
         request.method,
@@ -147,12 +183,14 @@ async def security_and_request_context(
 
     response.headers["X-Request-ID"] = str(request_id)
     response.headers["X-Process-Time-ms"] = f"{elapsed_ms:.1f}"
+
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = (
         "camera=(), microphone=(), geolocation=()"
     )
+
     return response
 
 

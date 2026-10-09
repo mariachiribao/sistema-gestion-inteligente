@@ -30,22 +30,30 @@ class GeocodingResult:
         normalized = None
         if cached.get("normalized_street") and cached.get("height") is not None:
             normalized = f"{cached['normalized_street']} {cached['height']}"
+
+        response = cached.get("response_json") or {}
+        gkba = response.get("gkba") if isinstance(response, dict) else {}
+        useful_data = response.get("useful_data", {}) if isinstance(response, dict) else {}
+        adjacent = response.get("adjacent_streets", []) if isinstance(response, dict) else []
+        reverse = response.get("reverse_geocoding", {}) if isinstance(response, dict) else {}
+        warnings = response.get("warnings", []) if isinstance(response, dict) else []
+
         return cls(
             input_address=cached["input_address"],
             normalized_address=normalized,
             street_code=cached.get("street_code"),
             height=cached.get("height"),
-            gkba_x=cached.get("gkba_x"),
-            gkba_y=cached.get("gkba_y"),
+            gkba_x=gkba.get("x") if isinstance(gkba, dict) else None,
+            gkba_y=gkba.get("y") if isinstance(gkba, dict) else None,
             latitude=cached.get("latitude"),
             longitude=cached.get("longitude"),
             smp=cached.get("smp"),
             source_version_id=cached.get("source_version_id"),
-            useful_data=cached.get("useful_data") or {},
-            adjacent_streets=cached.get("adjacent_streets") or [],
-            reverse_geocoding=cached.get("reverse_geocoding") or {},
-            usig_raw=cached.get("response_json") or {},
-            warnings=(cached.get("response_json") or {}).get("warnings", []) or [],
+            useful_data=useful_data if isinstance(useful_data, dict) else {},
+            adjacent_streets=adjacent if isinstance(adjacent, list) else [],
+            reverse_geocoding=reverse if isinstance(reverse, dict) else {},
+            usig_raw=response,
+            warnings=warnings if isinstance(warnings, list) else [],
             from_cache=True,
         )
 
@@ -86,6 +94,7 @@ class Territorio(BaseModel):
     parcela: dict[str, Any] | None = None
     reglas_urbanisticas: list[dict[str, Any]] = Field(default_factory=list)
     usos_suelo: list[dict[str, Any]] = Field(default_factory=list)
+    compatibilidad_urbanistica: dict[str, Any] | None = None
 
 
 class Procedimiento(BaseModel):

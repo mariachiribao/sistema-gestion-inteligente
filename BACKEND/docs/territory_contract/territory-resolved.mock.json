@@ -1,0 +1,41 @@
+{
+  "request_id": "00000000-0000-4000-8000-000000000001",
+  "status": "resolved",
+  "query": {
+    "address_input": "Dirección de prueba, CABA",
+    "address_normalized": "DIRECCION NORMALIZADA 100"
+  },
+  "location": {
+    "latitude": -34.600000,
+    "longitude": -58.400000,
+    "crs": "EPSG:4326"
+  },
+  "territory": {
+    "parcel": {
+      "smp": "000-000-000",
+      "partida_ma": null,
+      "geometry": null
+    },
+    "administrative": {
+      "barrio": { "id": 1, "name": "Barrio de prueba" },
+      "comuna": { "id": 1, "name": "Comuna de prueba" }
+    },
+    "urbanism": {
+      "status": "available",
+      "mixturas": [1, 2],
+      "special_districts": [
+        { "group_code": "GRUPO_DE_EJEMPLO", "special_code": "DISTRITO_DE_EJEMPLO" }
+      ],
+      "source": { "code": "codigo_urbanistico", "version": "VERSION_DE_EJEMPLO" }
+    }
+  },
+  "resolution": {
+    "parcel_match_method": "usig_smp",
+    "warnings": ["MOCK_DATA_NOT_REAL"]
+  },
+  "sources": [
+    { "code": "usig", "version": "rest" },
+    { "code": "parcelas", "version": "VERSION_DE_EJEMPLO" },
+    { "code": "codigo_urbanistico", "version": "VERSION_DE_EJEMPLO" }
+  ]
+}
