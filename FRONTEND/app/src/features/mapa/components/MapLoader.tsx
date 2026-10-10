@@ -10,7 +10,7 @@ export function MapLoader(props: Coordenadas) {
     import("./Map").then((m) => setMapa(() => m.AddressMap))
   }, [])
 
-  if (!Mapa) return <div style={{ width: "100%", height: 400 }} />
+  if (!Mapa) return <div style={{ width: "100%", height: 700 }} />
 
   return <Mapa {...props} />
 }

@@ -1,0 +1,21 @@
+"use client"
+
+import { createContext } from "react"
+import { ConsultaRespuesta } from "./types";
+
+export type Punto = { lat: number; lng: number }
+
+export type ConsultaContextValue = {
+  texto: string
+  cargando: boolean
+  error: string | null
+  resultado: string | null
+  punto: Punto
+  pendiente: ConsultaRespuesta | null
+  setTexto: (texto: string) => void
+  consultar: (e?: React.FormEvent) => void
+  editar: (e?: React.FormEvent) => void
+  confirmarConsulta: (e?: React.FormEvent) => void
+}
+
+export const ConsultaContext = createContext<ConsultaContextValue | null>(null)

@@ -2,7 +2,10 @@
   "query_id": "prueba-1",
   "answer": "Trámites de prueba para esta dirección.",
   "context": {
-    "activity": {},
+    "activity": {
+      "name": "Cafetería",
+      "address": "Av. Corrientes 2500, CABA"
+    },
     "location": {
       "latitude": -35.604792,
       "longitude": -58.401981,

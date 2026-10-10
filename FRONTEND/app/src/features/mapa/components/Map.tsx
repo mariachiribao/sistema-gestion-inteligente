@@ -53,5 +53,5 @@ export function AddressMap({ lat, lng }: Coordenadas) {
     return () => map.remove()
   }, [lat, lng])
 
-  return <div ref={container} style={{ width: "100%", height: 400 }} />
+  return <div ref={container} style={{ width: "100%", height: 800 }} />
 }
