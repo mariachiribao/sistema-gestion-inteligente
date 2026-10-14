@@ -124,20 +124,28 @@ class OllamaClient:
         return embeddings
 
     async def chat(self, system: str, user: str) -> str:
+        return await self._chat_with_format(system, user, json_mode=False)
+
+    async def chat_json(self, system: str, user: str) -> str:
+        """Solicita salida JSON al modelo; el consumidor igual debe validarla."""
+        return await self._chat_with_format(system, user, json_mode=True)
+
+    async def _chat_with_format(self, system: str, user: str, *, json_mode: bool) -> str:
+        payload: dict[str, Any] = {
+            "model": self.chat_model,
+            "stream": False,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "options": {"temperature": 0.0 if json_mode else 0.2, "num_predict": 700 if json_mode else 900},
+        }
+        if json_mode:
+            # Ollama's JSON mode constrains the output format, not its truth.
+            # Parsing, evidence checks and catalog validation remain mandatory.
+            payload["format"] = "json"
         async with self._chat_semaphore:
-            data = await self._post(
-                "/api/chat",
-                {
-                    "model": self.chat_model,
-                    "stream": False,
-                    "messages": [
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                    "options": {"temperature": 0.2, "num_predict": 900},
-                },
-                self._chat_timeout,
-            )
+            data = await self._post("/api/chat", payload, self._chat_timeout)
         text = str(data.get("message", {}).get("content", "")).strip()
         if not text:
             raise OllamaClientError("Ollama no devolvió respuesta de texto.")

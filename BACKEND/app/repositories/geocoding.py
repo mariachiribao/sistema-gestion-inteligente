@@ -8,62 +8,7 @@ from typing import Any
 from psycopg.types.json import Jsonb
 
 from app.core.database import connection
-
-
-SMP_PATTERN = re.compile(
-    r"^[^- \s]+-[^- \s]+-[^- \s]+$",
-    re.IGNORECASE,
-)
-
-# Distancia máxima utilizada únicamente como fallback espacial.
-# Aproximadamente 50 metros en CABA.
-SPATIAL_FALLBACK_DISTANCE_METERS = 50.0
-
-
-def normalize_smp(value: Any) -> str | None:
-    """
-    Normaliza un SMP a una representación canónica.
-
-    Ejemplos:
-        "09 - 069 - 012"   -> "009-069-012"
-        "009-069-012"      -> "009-069-012"
-        "060 - 085 - 014"  -> "060-085-014"
-        "060 - 084 - 006C" -> "060-084-006C"
-
-    El primer componente de un SMP se normaliza a 3 dígitos.
-    Los otros componentes se conservan, salvo eliminación de espacios
-    y conversión a mayúsculas.
-    """
-    if value is None:
-        return None
-
-    value = str(value).strip()
-
-    if not value:
-        return None
-
-    value = re.sub(r"\s+", "", value).upper()
-
-    if not SMP_PATTERN.fullmatch(value):
-        return None
-
-    parts = value.split("-")
-
-    if len(parts) != 3:
-        return None
-
-    # La sección puede venir como "09" desde USIG y como "009"
-    # en parcels. Canonicalizamos ambas representaciones.
-    section = parts[0].zfill(3)
-    block = parts[1]
-    parcel = parts[2]
-
-    normalized = f"{section}-{block}-{parcel}"
-
-    if not SMP_PATTERN.fullmatch(normalized):
-        return None
-
-    return normalized
+from app.core.smp import normalize_smp
 
 
 def extract_smp(payload: dict[str, Any]) -> str | None:
@@ -222,61 +167,80 @@ class GeocodingRepository:
                         return int(parcel_row[0]), parcel_smp
 
         # ---------------------------------------------------------------
-        # 3. Fallback espacial.
-        #
-        #    No usamos ST_Covers como única estrategia porque el punto de una
-        #    puerta puede estar sobre la vía pública y no dentro del polígono.
-        #
-        #    Usamos KNN (<->) para encontrar rápidamente la parcela candidata
-        #    más cercana utilizando el índice espacial y luego verificamos
-        #    que realmente esté a menos de 50 m.
+        # 3. Resolución espacial estricta e indexable: el punto debe quedar
+        #    cubierto por exactamente un polígono. Consultamos cada tabla
+        #    geométrica directamente para que el índice GiST pueda operar;
+        #    evitar LATERAL + COALESCE sobre todas las parcelas es importante
+        #    para datasets catastrales de cientos de miles de filas.
         # ---------------------------------------------------------------
         if latitude is None or longitude is None:
             return None
 
         await cur.execute(
             """
-            WITH input_point AS (
-                SELECT ST_SetSRID(
-                    ST_Point(%s, %s),
-                    4326
-                ) AS geom
-            )
-            SELECT
-                p.id,
-                p.smp,
-                ST_Distance(
-                    p.geometry::geography,
-                    ip.geom::geography
-                ) AS distance_m
-            FROM public.parcels p
-            CROSS JOIN input_point ip
-            WHERE p.geometry IS NOT NULL
-            ORDER BY p.geometry <-> ip.geom
-            LIMIT 1
-            """,
-            (
-                longitude,
-                latitude,
-            ),
+            SELECT table_name, column_name
+            FROM information_schema.columns
+            WHERE table_schema='public'
+              AND ((table_name='parcels' AND column_name IN ('geometry','geom'))
+                OR (table_name='parcel_geometries' AND column_name IN ('geometry','geom','parcel_id','smp')))
+            """
         )
+        geometry_columns: dict[str, set[str]] = {}
+        for table_name, column_name in await cur.fetchall():
+            geometry_columns.setdefault(str(table_name), set()).add(str(column_name))
 
-        spatial_row = await cur.fetchone()
+        relations: list[tuple[str, str, str]] = []
+        direct_col = next((column for column in ("geometry", "geom") if column in geometry_columns.get("parcels", set())), None)
+        if direct_col:
+            relations.append(("public.parcels p", f"p.{direct_col}", "p.smp"))
 
-        if spatial_row is None:
+        cache_cols = geometry_columns.get("parcel_geometries", set())
+        cache_geometry = next((column for column in ("geom", "geometry") if column in cache_cols), None)
+        if cache_geometry:
+            if "parcel_id" in cache_cols:
+                relations.append((
+                    "public.parcel_geometries pg JOIN public.parcels p ON p.id = pg.parcel_id",
+                    f"pg.{cache_geometry}", "p.smp",
+                ))
+            elif "smp" in cache_cols:
+                relations.append((
+                    "public.parcel_geometries pg JOIN public.parcels p ON p.smp = pg.smp",
+                    f"pg.{cache_geometry}", "p.smp",
+                ))
+
+        if not relations:
             return None
 
-        distance_m = float(spatial_row[2])
+        resolved: dict[tuple[int, str], None] = {}
+        for relation, geometry_expr, smp_expr in relations:
+            await cur.execute(
+                f"""
+                WITH input_point AS (
+                    SELECT ST_SetSRID(ST_MakePoint(%s, %s), 4326) AS geom
+                )
+                SELECT p.id, {smp_expr}
+                FROM {relation}
+                CROSS JOIN input_point ip
+                WHERE {geometry_expr} IS NOT NULL
+                  AND {geometry_expr} && ip.geom
+                  AND ST_Covers({geometry_expr}, ip.geom)
+                ORDER BY {smp_expr}
+                LIMIT 100
+                """,
+                (longitude, latitude),
+            )
+            for row in await cur.fetchall():
+                if row[0] is not None and row[1] is not None:
+                    resolved[(int(row[0]), str(row[1]))] = None
 
-        if distance_m > SPATIAL_FALLBACK_DISTANCE_METERS:
+        # Ningún punto fuera del lote debe convertirse en una selección legal.
+        # Si dos geometrías lo cubren (p. ej. un límite), se exige una selección
+        # catastral explícita en lugar de escoger arbitrariamente.
+        if len(resolved) != 1:
             return None
-
-        parcel_smp = normalize_smp(spatial_row[1])
-
-        if not parcel_smp:
-            return None
-
-        return int(spatial_row[0]), parcel_smp
+        parcel_id, raw_smp = next(iter(resolved))
+        parcel_smp = normalize_smp(raw_smp)
+        return (parcel_id, parcel_smp) if parcel_smp else None
 
     async def get(
     self,

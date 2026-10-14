@@ -6,6 +6,28 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+def omit_empty_values(value: Any) -> Any:
+    """Quita nulls y cadenas vacías de payloads externos sin descartar 0/False."""
+    if isinstance(value, dict):
+        cleaned = {}
+        for key, item in value.items():
+            if item is None or (isinstance(item, str) and not item.strip()):
+                continue
+            nested = omit_empty_values(item)
+            if nested is None or (isinstance(nested, str) and not nested.strip()):
+                continue
+            cleaned[key] = nested
+        return cleaned
+    if isinstance(value, list):
+        return [
+            nested for item in value
+            if item is not None and not (isinstance(item, str) and not item.strip())
+            for nested in [omit_empty_values(item)]
+            if nested is not None and not (isinstance(nested, str) and not nested.strip())
+        ]
+    return value
+
+
 @dataclass(slots=True)
 class GeocodingResult:
     input_address: str
@@ -21,6 +43,7 @@ class GeocodingResult:
     useful_data: dict[str, Any] = field(default_factory=dict)
     adjacent_streets: list[dict[str, Any]] = field(default_factory=list)
     reverse_geocoding: dict[str, Any] = field(default_factory=dict)
+    parcel_geometry_geojson: dict[str, Any] | None = None
     usig_raw: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     from_cache: bool = False
@@ -34,6 +57,7 @@ class GeocodingResult:
         response = cached.get("response_json") or {}
         gkba = response.get("gkba") if isinstance(response, dict) else {}
         useful_data = response.get("useful_data", {}) if isinstance(response, dict) else {}
+        useful_data = omit_empty_values(useful_data)
         adjacent = response.get("adjacent_streets", []) if isinstance(response, dict) else []
         reverse = response.get("reverse_geocoding", {}) if isinstance(response, dict) else {}
         warnings = response.get("warnings", []) if isinstance(response, dict) else []
@@ -52,6 +76,7 @@ class GeocodingResult:
             useful_data=useful_data if isinstance(useful_data, dict) else {},
             adjacent_streets=adjacent if isinstance(adjacent, list) else [],
             reverse_geocoding=reverse if isinstance(reverse, dict) else {},
+            parcel_geometry_geojson=response.get("parcel_geometry_geojson") if isinstance(response, dict) and isinstance(response.get("parcel_geometry_geojson"), dict) else None,
             usig_raw=response,
             warnings=warnings if isinstance(warnings, list) else [],
             from_cache=True,
@@ -127,6 +152,7 @@ class QueryContext(BaseModel):
     ubicacion: Ubicacion | None = None
     territorio: Territorio = Field(default_factory=Territorio)
     procedimientos: list[Procedimiento] = Field(default_factory=list)
+    clasificacion_tramite: dict[str, Any] | None = None
     fuentes: list[Fuente] = Field(default_factory=list)
 
 

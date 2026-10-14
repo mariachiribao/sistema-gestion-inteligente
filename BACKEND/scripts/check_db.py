@@ -1,180 +1,144 @@
-"""Audita que la base implemente el contrato del schema MVP definitivo."""
+"""Auditoría READ-ONLY del esquema SGI y sus capacidades reales.
 
+No modifica datos ni intenta corregir el esquema automáticamente.
+Detecta contratos compactos y legacy utilizados por el backend v0.3.0.
+"""
 from __future__ import annotations
 
-import asyncio
 import sys
-import selectors
 from collections import defaultdict
 
-from psycopg import AsyncConnection
+import psycopg
 
 from app.core.config import settings
 
-EXPECTED_TABLES = {
-    "sources",
-    "source_versions",
-    "source_resources",
-    "comunas",
-    "barrios",
-    "parcels",
-    "urban_parcel_rules",
-    "parcel_special_districts",
-    "land_use_observations",
+CORE_TABLES = {
+    "sources", "source_versions", "parcels", "barrios", "comunas",
+    "urban_parcel_rules", "activities", "activity_aliases", "activity_use_rules",
     "geocoding_cache",
-    "activities",
-    "activity_aliases",
-    "activity_use_rules",
-    "procedures",
-    "activity_procedures",
-    "procedure_rules",
-    "procedure_requirements",
-    "procedure_documents",
-    "procedure_steps",
-    "ai_models",
-    "documents",
-    "document_chunks",
-    "query_runs",
-    "query_evidence",
 }
-
-EXPECTED_COLUMNS = {
-    "parcels": {"id", "smp", "partida_ma", "barrio_id", "geometry", "source_version_id"},
-    "urban_parcel_rules": {
-        "id", "parcel_id", "source_version_id", "uso_1", "uso_2", "uso_3"
-    },
-    "parcel_special_districts": {
-        "id", "parcel_id", "source_version_id", "group_code", "special_code"
-    },
-    "land_use_observations": {
-        "id", "source_record_id", "parcel_id", "source_version_id", "tipo1", "tipo2",
-        "estado", "pisos", "obs", "anio", "geometry"
-    },
-    "geocoding_cache": {
-        "id", "query_key", "input_address", "normalized_street", "street_code", "height",
-        "latitude", "longitude", "smp", "resolved_parcel_id", "response_json", "fetched_at",
-        "expires_at", "source_version_id"
-    },
-    "document_chunks": {
-        "id", "document_id", "chunk_index", "content", "heading_path", "page_from",
-        "page_to", "embedding", "embedding_model_id", "embedded_at", "embedding_status",
-        "embedding_claimed_at", "embedding_claim_token", "embedding_attempts", "embedding_error"
-    },
+OPTIONAL_TABLES = {
+    "parcel_geometries", "parcel_special_districts", "land_use_observations",
+    "activity_tramite_mappings", "procedures", "activity_procedures",
+    "procedure_rules", "procedure_requirements", "procedure_documents", "procedure_steps",
+    "documents", "document_chunks", "query_runs", "query_evidence", "ai_models",
 }
-
-FORBIDDEN_LEGACY_COLUMNS = {
-    "parcels": {"seccion", "manzana", "parcela", "barrio", "comuna", "attributes"},
-    "urban_parcel_rules": {
-        "smp", "seccion", "manzana", "parcela", "barrio", "comuna", "raw", "zona_1",
-        "zona_2", "cpu_base", "cpu_obs", "uni_edif_1", "uni_edif_2", "uni_edif_3", "uni_edif_4",
-    },
-    "land_use_observations": {"smp", "barrio", "calle", "puerta", "smp_idem", "gp_q", "unificado"},
-    "document_chunks": {"metadata", "content_tsv"},
-}
+COUNTS = (
+    "activities", "activity_aliases", "activity_use_rules", "parcels",
+    "urban_parcel_rules", "parcel_special_districts", "land_use_observations",
+    "activity_tramite_mappings", "procedures", "activity_procedures",
+    "procedure_requirements", "procedure_documents", "procedure_steps", "document_chunks",
+)
 
 
 def main() -> int:
-    return asyncio.run(
-        _main(),
-        loop_factory=lambda: asyncio.SelectorEventLoop(
-            selectors.SelectSelector()
-        ),
-    )
-
-
-async def _main() -> int:
     errors: list[str] = []
-    async with await AsyncConnection.connect(settings.database_url) as conn:
-        async with conn.cursor() as cur:
-            await cur.execute(
-                """
-                SELECT table_name
-                FROM information_schema.tables
-                WHERE table_schema = 'public'
-                """
-            )
-            tables = {row[0] for row in await cur.fetchall()}
+    warnings: list[str] = []
 
-            missing_tables = sorted(EXPECTED_TABLES - tables)
-            if missing_tables:
-                errors.append(f"Tablas faltantes: {missing_tables}")
+    try:
+        database_url = settings.require_database_url()
+        # La sesión completa es de solo lectura: una auditoría no debe mutar la BD.
+        with psycopg.connect(database_url, options="-c default_transaction_read_only=on") as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT table_name FROM information_schema.tables "
+                    "WHERE table_schema='public' AND table_type='BASE TABLE'"
+                )
+                tables = {str(row[0]) for row in cur.fetchall()}
+                missing_tables = sorted(CORE_TABLES - tables)
+                if missing_tables:
+                    errors.append(f"Faltan tablas base: {', '.join(missing_tables)}")
 
-            await cur.execute(
-                """
-                SELECT table_name, column_name
-                FROM information_schema.columns
-                WHERE table_schema = 'public'
-                """
-            )
-            columns_by_table: dict[str, set[str]] = defaultdict(set)
-            for table, column in await cur.fetchall():
-                columns_by_table[table].add(column)
+                cur.execute(
+                    "SELECT table_name, column_name, data_type, udt_name "
+                    "FROM information_schema.columns WHERE table_schema='public'"
+                )
+                columns: dict[str, dict[str, tuple[str, str]]] = defaultdict(dict)
+                for table, column, data_type, udt_name in cur.fetchall():
+                    columns[str(table)][str(column)] = (str(data_type), str(udt_name))
 
-            for table, expected in EXPECTED_COLUMNS.items():
-                missing = sorted(expected - columns_by_table[table])
-                if missing:
-                    errors.append(f"Columnas faltantes en {table}: {missing}")
+                parcel_cols = set(columns.get("parcels", {}))
+                required_parcel_cols = {"id", "smp", "source_version_id"}
+                if not required_parcel_cols <= parcel_cols:
+                    errors.append(
+                        "public.parcels carece de columnas requeridas: "
+                        + ", ".join(sorted(required_parcel_cols - parcel_cols))
+                    )
 
-            for table, forbidden in FORBIDDEN_LEGACY_COLUMNS.items():
-                present = sorted(forbidden & columns_by_table[table])
-                if present:
-                    errors.append(f"Columnas legacy todavía presentes en {table}: {present}")
+                barrio_join = "barrio_id" in parcel_cols and "barrios" in tables
+                barrio_text = "barrio" in parcel_cols
+                if not barrio_join and not barrio_text:
+                    errors.append("No hay relación de barrio: se esperaba parcels.barrio_id → barrios o parcels.barrio legado.")
 
-            await cur.execute(
-                "SELECT extname FROM pg_extension WHERE extname IN ('postgis','vector','unaccent','pgcrypto')"
-            )
-            extensions = {row[0] for row in await cur.fetchall()}
-            missing_extensions = sorted({"postgis", "vector", "unaccent", "pgcrypto"} - extensions)
-            if missing_extensions:
-                errors.append(f"Extensiones faltantes: {missing_extensions}")
+                comuna_available = (
+                    "comuna_id" in parcel_cols
+                    or "comuna" in parcel_cols
+                    or (barrio_join and "comuna_id" in columns.get("barrios", {}))
+                )
+                if not comuna_available:
+                    warnings.append("No se detectó una relación de comuna; el API devolverá comuna=null.")
 
-            await cur.execute(
-                "SELECT format_type(a.atttypid, a.atttypmod) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname='document_chunks' AND a.attname='embedding' AND a.attnum>0"
-            )
-            embedding_type = (await cur.fetchone() or [None])[0]
-            if embedding_type != "halfvec(1024)":
-                errors.append(f"Tipo de embedding inesperado: {embedding_type!r}; esperado halfvec(1024)")
+                rule_cols = set(columns.get("urban_parcel_rules", {}))
+                if not {"parcel_id"} <= rule_cols:
+                    errors.append("public.urban_parcel_rules debe relacionarse por parcel_id.")
+                if "mixturas" not in rule_cols and not ({"uso_1", "uso_2", "uso_3"} & rule_cols):
+                    errors.append("urban_parcel_rules no tiene mixturas ni columnas legacy uso_1/uso_2/uso_3.")
+                if "source_version_id" not in rule_cols:
+                    warnings.append("urban_parcel_rules no incluye source_version_id: se reduce la trazabilidad.")
 
-            await cur.execute(
-                """
-                SELECT COUNT(*)
-                FROM sources s
-                LEFT JOIN source_versions sv
-                  ON sv.source_id = s.id
-                 AND sv.status = 'active'
-                WHERE s.code = 'usig'
-                  AND sv.id IS NULL
-                """
-            )
-            usig_without_active = (await cur.fetchone() or [0])[0]
-            if usig_without_active:
-                errors.append("USIG no tiene source_version activa")
+                geometry = any(name in parcel_cols for name in ("geometry", "geom"))
+                cache_cols = set(columns.get("parcel_geometries", {}))
+                cache_geometry = any(name in cache_cols for name in ("geometry", "geom")) and bool({"parcel_id", "smp"} & cache_cols)
+                if not geometry and not cache_geometry:
+                    warnings.append("No hay geometría catastral utilizable; el flujo todavía puede resolver por SMP, pero el mapa no tendrá polígono ni fallback espacial.")
+                else:
+                    print(f"Geometría parcelaria: {'parcels' if geometry else 'parcel_geometries (caché)'}")
 
-            await cur.execute("SELECT COUNT(*) FROM activities")
-            activity_count = (await cur.fetchone() or [0])[0]
-            await cur.execute("SELECT COUNT(*) FROM parcels")
-            parcel_count = (await cur.fetchone() or [0])[0]
-            await cur.execute("SELECT COUNT(*) FROM urban_parcel_rules")
-            urban_rule_count = (await cur.fetchone() or [0])[0]
-            await cur.execute("SELECT COUNT(*) FROM activity_use_rules")
-            activity_rule_count = (await cur.fetchone() or [0])[0]
-            await cur.execute("SELECT COUNT(*) FROM document_chunks")
-            chunk_count = (await cur.fetchone() or [0])[0]
+                mapping_cols = set(columns.get("activity_tramite_mappings", {}))
+                mapping_required = {
+                    "activity_id", "source_version_id", "activity_code_snapshot",
+                    "catalog_activity_name_snapshot", "annex_ii_activity_name_verified",
+                    "procedure_type_code", "procedure_type_label", "possible_procedure_type_codes",
+                    "mapping_status", "mapping_method", "annex_ii_page", "source_annex_id",
+                }
+                if not mapping_cols:
+                    warnings.append("Falta activity_tramite_mappings: el tipo de trámite aparecerá como no disponible.")
+                elif not mapping_required <= mapping_cols:
+                    warnings.append("activity_tramite_mappings tiene esquema incompleto: " + ", ".join(sorted(mapping_required - mapping_cols)))
 
-    print(f"Actividades: {activity_count}")
-    print(f"Parcelas: {parcel_count}")
-    print(f"Reglas territoriales: {urban_rule_count}")
-    print(f"Reglas de usos: {activity_rule_count}")
-    print(f"Chunks documentales: {chunk_count}")
+                cur.execute("SELECT extname FROM pg_extension WHERE extname IN ('postgis','vector','unaccent','pgcrypto')")
+                extensions = {str(row[0]) for row in cur.fetchall()}
+                if "postgis" not in extensions:
+                    warnings.append("PostGIS no está habilitado: ST_Covers/mapa no estarán disponibles.")
+                if "vector" not in extensions:
+                    warnings.append("pgvector no está habilitado: la parte RAG/embeddings no estará disponible.")
 
+                print("\nConteos de tablas disponibles:")
+                for table in COUNTS:
+                    if table not in tables:
+                        print(f"  {table:32} — tabla ausente")
+                        continue
+                    cur.execute(f'SELECT COUNT(*) FROM public."{table}"')
+                    count = int(cur.fetchone()[0])
+                    print(f"  {table:32} {count:>12,}")
+
+    except Exception as exc:
+        print(f"ERROR de auditoría de solo lectura: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
+
+    print("\nResultado:")
     if errors:
-        print("DB INCOMPLETA:")
-        for error in errors:
-            print(f"- {error}")
-        return 1
-
-    print("DB OK: schema MVP definitivo compatible.")
-    return 0
+        print("  INCOMPATIBLE para el flujo territorial:")
+        for message in errors:
+            print(f"  - {message}")
+    else:
+        print("  Contrato base territorial compatible.")
+    if warnings:
+        print("\nAdvertencias/capacidades parciales:")
+        for message in warnings:
+            print(f"  - {message}")
+    print("\nModo READ-ONLY: no se aplicaron migraciones ni se modificaron filas.")
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":

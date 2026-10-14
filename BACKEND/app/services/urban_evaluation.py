@@ -18,18 +18,23 @@ class UrbanEvaluationService:
 
     async def evaluate(
         self,
-        activity_input: str,
+        activity_input: str | dict,
         urban_rule: dict | None,
         *,
         surface_m2: float | None = None,
         street_width_m: float | None = None,
         frontage_m: float | None = None,
     ) -> dict:
-        activity = await self.activities.resolve(activity_input)
+        if isinstance(activity_input, dict) and activity_input.get("id") is not None:
+            # Reutiliza la actividad ya confirmada en el flujo principal; evita
+            # resolver otra vez por nombre y crear una ambigüedad artificial.
+            activity = activity_input
+        else:
+            activity = await self.activities.resolve(str(activity_input))
         if activity is None:
             raise ValueError("Actividad no encontrada en el catálogo.")
 
-        rules = await self.rules.for_activity(activity["id"])
+        rules = await self.rules.for_activity(int(activity["id"]))
         if urban_rule is not None:
             urban_rule = dict(urban_rule)
             urban_rule["activity_rules"] = {

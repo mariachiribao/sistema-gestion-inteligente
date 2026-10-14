@@ -96,7 +96,12 @@ def publish(cur: Any, source_version_id: int) -> int:
             (NULLIF(BTRIM(s.payload->>'AÑO'), ''))::SMALLINT
         FROM staging_rus s
         LEFT JOIN parcels p
-          ON p.smp = NULLIF(BTRIM(s.payload->>'SMP'), '')
+          ON p.smp = CASE
+              WHEN NULLIF(BTRIM(s.payload->>'SMP'), '') IS NULL THEN NULL
+              ELSE LPAD(SPLIT_PART(REGEXP_REPLACE(UPPER(BTRIM(s.payload->>'SMP')), '\\s*[-–—]\\s*', '-', 'g'), '-', 1), 3, '0')
+                   || '-' || SPLIT_PART(REGEXP_REPLACE(UPPER(BTRIM(s.payload->>'SMP')), '\\s*[-–—]\\s*', '-', 'g'), '-', 2)
+                   || '-' || SPLIT_PART(REGEXP_REPLACE(UPPER(BTRIM(s.payload->>'SMP')), '\\s*[-–—]\\s*', '-', 'g'), '-', 3)
+          END
         WHERE NULLIF(BTRIM(s.payload->>'OBJECTID'), '') IS NOT NULL
         ON CONFLICT(source_version_id, source_record_id) DO UPDATE SET
             parcel_id = EXCLUDED.parcel_id,
