@@ -10,13 +10,13 @@ export function FormularioConsulta() {
     return (
         <section className="flex flex-col w-[41%] min-w-0 gap-4">
             <h4 className="text-link text-sm">ORIENTACIÓN PARA ACTIVIDADES COMERCIALES</h4>
-            <h1 className="font-semibold text-4xl">¿Qué querés hacer en la Ciudad?</h1>
+            <h1 className="font-semibold text-4xl">ARGENTINA EMPRENDE</h1>
             <p>Contanos qué actividad querés realizar. Si ya tenés
                 una dirección, podés incluirla en la consulta o
                 buscarla directamente en el mapa.
             </p>
 
-            <h2>¿Qué querés hacer?</h2>
+            <h2>¿Qué querés hacer y dónde?</h2>
             <form onSubmit={consultar} className="flex flex-col gap-2">
                 <div className="flex w-full flex-col gap-2">
                     <textarea
@@ -28,7 +28,7 @@ export function FormularioConsulta() {
                         rows={3}
                         onChange={(event) => setTexto(event.target.value)}
                         disabled={cargando}
-                        placeholder="Qué querés hacer y dónde (ej. Habilitar verdulería en Cabildo 2000)"
+                        placeholder=" (ej. Habilitar verdulería en Cabildo 2000)"
                     />
 
                     <p className="text-sm">Podés escribirlo tus propias palabras,</p>
@@ -70,12 +70,7 @@ export function FormularioConsulta() {
                 )}
             </form>
 
-            {resultado && !cargando && (
-                <div className="rounded border border-blue-200 bg-blue-50/60 p-3 text-sm text-blue-950 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-200">
-                    <span className="font-semibold">Respuesta: </span>
-                    {resultado}
-                </div>
-            )}
+            
         </section>
     )
 }
