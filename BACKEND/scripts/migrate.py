@@ -1,47 +1,67 @@
-"""Aplica el baseline del schema MVP definitivo a una base vacía.
+"""Inspecciona migraciones locales sin aplicar SQL ni modificar la base.
 
-No mantiene una tabla interna de migraciones: Supabase/los archivos de migración
-son la fuente de verdad del versionado estructural.
+El baseline 20261008100000_schema_mvp_final.sql contiene DROP TABLE ... CASCADE.
+La alineación del historial remoto debe verificarse mediante Supabase CLI antes
+
+de cualquier push. Este script existe intencionalmente como preflight local,
+no como migrador SQL propio.
 """
-
 from __future__ import annotations
 
-import argparse
+import re
 from pathlib import Path
 
-from psycopg import connect
-
-from app.core.config import settings
-
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = ROOT / "SGI_SCHEMA_MVP_FINAL.sql"
+MIGRATIONS = ROOT / "supabase" / "migrations"
+VERSION_RE = re.compile(r"^(\d{12,14})_.*\.sql$")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--reset",
-        action="store_true",
-        help="Permite aplicar el baseline destructivo sobre tablas del modelo SGI.",
-    )
-    args = parser.parse_args()
+def main() -> int:
+    if not MIGRATIONS.is_dir():
+        print(f"ERROR: no existe {MIGRATIONS}")
+        return 1
 
-    sql = SCHEMA.read_text(encoding="utf-8")
+    files = sorted(MIGRATIONS.glob("*.sql"))
+    if not files:
+        print("ERROR: no hay migraciones SQL en supabase/migrations.")
+        return 1
 
-    with connect(settings.database_url) as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT to_regclass('public.sources')")
-            exists = cur.fetchone()[0] is not None
-            if exists and not args.reset:
-                raise SystemExit(
-                    "El schema SGI ya existe. No se ejecuta el baseline destructivo; "
-                    "usa --reset solo sobre una base reconstruible."
-                )
-            cur.execute(sql)
-        conn.commit()
+    versions: set[str] = set()
+    destructive: list[str] = []
+    malformed: list[str] = []
+    print("SGI migration preflight — SOLO LECTURA")
+    print("Este comando no abre una conexión ni ejecuta sentencias SQL.\n")
+    for path in files:
+        match = VERSION_RE.match(path.name)
+        if not match:
+            malformed.append(path.name)
+        else:
+            version = match.group(1)
+            if version in versions:
+                print(f"ERROR: versión duplicada {version}: {path.name}")
+                return 1
+            versions.add(version)
+        sql = path.read_text(encoding="utf-8", errors="replace")
+        if re.search(r"\bDROP\s+TABLE\b|\bTRUNCATE\b", sql, re.IGNORECASE):
+            destructive.append(path.name)
+        print(f"  {'DESTRUCTIVA' if path.name in destructive else 'revisada'}  {path.name}")
 
-    print(f"Schema MVP definitivo aplicado desde {SCHEMA.name}.")
+    if malformed:
+        print("\nERROR: nombres no versionados: " + ", ".join(malformed))
+        return 1
+    print(f"\nMigraciones locales: {len(files)}")
+    if destructive:
+        print("\nATENCIÓN: contienen DROP TABLE/TRUNCATE y no deben reejecutarse sobre la BD cargada:")
+        for filename in destructive:
+            print(f"  - {filename}")
+    print("\nSiguiente paso manual seguro:")
+    print("  1. supabase migration list --linked")
+    print("  2. Verificar que cada migración destructiva ya figure aplicada en el historial remoto.")
+    print("  3. Solo si el historial coincide, evaluar supabase db push --linked.")
+    print("  4. Ejecutar python scripts/check_db.py y revisar errores/advertencias.")
+    print("No utilizar un --reset ni ejecutar archivos de migración directamente con psql.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

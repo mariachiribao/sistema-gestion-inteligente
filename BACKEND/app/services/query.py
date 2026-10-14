@@ -18,6 +18,7 @@ from app.integrations.ollama import OllamaClient, OllamaClientError
 from app.integrations.usig import USIGClient, USIGClientError
 from app.rag.service import RagService
 from app.repositories.activity import ActivityRepository
+from app.repositories.activity_tramite_mappings import ActivityTramiteMappingRepository
 from app.repositories.ai_model import AIModelRepository
 from app.repositories.queries import QueryRepository
 from app.repositories.sources import SourceRepository
@@ -44,6 +45,7 @@ class QueryService:
         self.territory = territory
         self.urban_evaluation = urban_evaluation
         self.procedure = ProcedureService()
+        self.activity_tramite_mappings = ActivityTramiteMappingRepository()
         self.rag = RagService(ollama)
         self.queries = QueryRepository()
         self.models = AIModelRepository()
@@ -113,7 +115,13 @@ class QueryService:
         chat_model_id = result_map.get("chat_model")
         embedding_model_id = result_map.get("embedding_model")
         query_id = await self.queries.start(
-            request_id, question, activity_input, address, chat_model_id, embedding_model_id
+            request_id, question, activity_input, address, chat_model_id, embedding_model_id,
+            request_payload={
+                "question": question, "activity": activity_input, "address": address,
+                "surface_m2": surface_m2, "street_width_m": street_width_m, "frontage_m": frontage_m,
+                "retrieve_evidence": retrieve_evidence, "generate_answer": generate_answer,
+            },
+            execution_mode="ai_assisted" if (retrieve_evidence or generate_answer) else "legacy",
         )
 
         try:
@@ -121,13 +129,17 @@ class QueryService:
                 raise ValueError("Actividad no encontrada en el catálogo.")
 
             if address:
-                location, procedures = await asyncio.gather(
+                location, procedures, tramite_mapping = await asyncio.gather(
                     self.geo.geocode(address),
                     self.procedure.resolve(activity["id"]),
+                    self.activity_tramite_mappings.for_activity(activity["id"]),
                 )
             else:
                 location = None
-                procedures = await self.procedure.resolve(activity["id"])
+                procedures, tramite_mapping = await asyncio.gather(
+                    self.procedure.resolve(activity["id"]),
+                    self.activity_tramite_mappings.for_activity(activity["id"]),
+                )
 
             territory = await self.territory.resolve(location, include_geometry=False)
 
@@ -159,7 +171,8 @@ class QueryService:
             )
 
             context = self._build_context(
-                question, activity_input, address, activity, location, territory, procedures, compatibility
+                question, activity_input, address, activity, location, territory, procedures, compatibility,
+                tramite_mapping,
             )
 
             source_ids = self._collect_source_version_ids(context, evidence)
@@ -193,8 +206,8 @@ class QueryService:
                 (location and location.warnings)
                 or not procedures
                 or compatibility.get("status") == "insufficient_data"
+                or tramite_mapping.get("status") != "confirmed"
             )
-            await self.queries.complete(query_id, answer, partial=partial)
             response = QueryResponse(
                 query_id=str(query_id),
                 status="partial" if partial else "completed",
@@ -203,7 +216,12 @@ class QueryService:
                 evidence=evidence,
                 links={"usig_map": self.geo.map_url(location) if location else None},
             )
-            return response.model_dump(mode="json")
+            response_payload = response.model_dump(mode="json")
+            await self.queries.complete(
+                query_id, answer, partial=partial, response_json=response_payload,
+                execution_mode="ai_assisted" if (retrieve_evidence or generate_answer) else "legacy",
+            )
+            return response_payload
         except ValueError as exc:
             await self._safe_fail(query_id, "validation_error", str(exc))
             raise
@@ -231,6 +249,7 @@ class QueryService:
         territory: dict,
         procedures: list[dict],
         compatibility: dict,
+        tramite_mapping: dict,
     ) -> QueryContext:
         return QueryContext(
             consulta=Consulta(
@@ -270,6 +289,7 @@ class QueryService:
                 compatibilidad_urbanistica=compatibility,
             ),
             procedimientos=[Procedimiento(**item) for item in procedures],
+            clasificacion_tramite=tramite_mapping,
         )
 
     @staticmethod
@@ -281,6 +301,8 @@ class QueryService:
             ids.add(context.actividad.source_version_id)
         if context.actividad.alias_source_version_id is not None:
             ids.add(context.actividad.alias_source_version_id)
+        if context.clasificacion_tramite and context.clasificacion_tramite.get("source_version_id") is not None:
+            ids.add(int(context.clasificacion_tramite["source_version_id"]))
         for item in context.territorio.reglas_urbanisticas + context.territorio.usos_suelo:
             value = item.get("source_version_id")
             if value is not None:

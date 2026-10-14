@@ -1,6 +1,7 @@
 """Configuración central del backend mediante variables de entorno."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,7 +11,7 @@ class Settings(BaseSettings):
     project_name: str = "Sistema de Gestión Inteligente"
     app_env: str = "local"
     app_name: str = "gestion-inteligente-api"
-    app_version: str = "0.1.0"
+    app_version: str = "0.3.7"
     log_level: str = "INFO"
 
     # Database
@@ -34,6 +35,8 @@ class Settings(BaseSettings):
     ollama_chat_model: str = "qwen3:8b"
     ollama_embed_model: str = "bge-m3"
     ollama_chat_timeout_seconds: float = 120.0
+    # La extracción inicial debe fallar rápido para conservar el flujo determinístico.
+    ai_input_interpreter_timeout_seconds: float = 12.0
     ollama_embed_timeout_seconds: float = 120.0
     ollama_max_retries: int = 2
     ollama_chat_max_concurrency: int = 2
@@ -43,7 +46,10 @@ class Settings(BaseSettings):
     embedding_dimension: int = 1024
 
     # RAG
-    rag_enabled: bool = True
+    rag_enabled: bool = False
+    # Dos etapas de IA independientes; ambas desactivadas por defecto.
+    ai_input_interpreter_enabled: bool = False
+    ai_explanation_enabled: bool = False
     rag_top_k: int = 8
     rag_candidate_multiplier: int = 4
     rag_vector_weight: float = 0.75
@@ -56,6 +62,14 @@ class Settings(BaseSettings):
 
     # Territory
     territory_land_use_limit: int = 20
+    # Fuente oficial de polígonos catastrales local/montada. USIG geocodifica y
+    # devuelve SMP; no se asume que exponga polígonos con el endpoint /smp.
+    parcel_geometry_source_path: str | None = None
+    parcel_geometry_source_layer: str | None = None
+    # Debe apuntar a source_versions.id de sources.code='parcelas' correspondiente
+    # al mismo fichero montado. El servicio no cachea geometría sin esa procedencia explícita.
+    parcel_geometry_source_version_id: int | None = None
+    parcel_geometry_cache_on_resolve: bool = True
 
     # Query concurrency
     query_max_concurrency: int = 4
@@ -68,10 +82,11 @@ class Settings(BaseSettings):
     allowed_hosts: str = ""
 
     # Documentation
-    docs_enabled: bool = True
+    # Fail closed: la documentación interactiva solo se habilita explícitamente.
+    docs_enabled: bool = False
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=Path(__file__).resolve().parents[2] / ".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -102,6 +117,7 @@ class Settings(BaseSettings):
         "db_timeout_seconds",
         "usig_timeout_seconds",
         "ollama_chat_timeout_seconds",
+        "ai_input_interpreter_timeout_seconds",
         "ollama_embed_timeout_seconds",
         "query_queue_timeout_seconds",
     )
