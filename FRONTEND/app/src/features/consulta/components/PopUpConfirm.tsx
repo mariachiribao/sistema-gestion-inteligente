@@ -35,14 +35,14 @@ export function PopUpConfirmarConsulta({
                     <button
                         type="button"
                         onClick={onEditar}
-                        className="rounded-md border-2 border-zinc-900 bg-white px-4 py-2 text-sm font-medium text-zinc-900"
+                        className="cursor-pointer rounded-md border-2 border-zinc-900 bg-white px-4 py-2 text-sm font-medium text-zinc-900"
                     >
                         Editar
                     </button>
                     <button
                         type="button"
                         onClick={onConfirmar}
-                        className="rounded-md bg-button px-4 py-2 text-sm font-medium text-white"
+                        className="cursor-pointer rounded-md bg-button px-4 py-2 text-sm font-medium text-white"
                     >
                         Confirmar
                     </button>

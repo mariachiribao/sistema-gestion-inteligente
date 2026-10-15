@@ -16,6 +16,7 @@ export type ConsultaContextValue = {
   consultar: (e?: React.FormEvent) => void
   editar: (e?: React.FormEvent) => void
   confirmarConsulta: (e?: React.FormEvent) => void
+  consultaIniciada: boolean
 }
 
 export const ConsultaContext = createContext<ConsultaContextValue | null>(null)

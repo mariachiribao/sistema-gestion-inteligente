@@ -1,16 +1,16 @@
 "use client"
 
 import { useEffect, useState, type ComponentType } from "react"
-import type { Coordenadas } from "../types.js"
+import type { MapProps } from "../types.js"
 
-export function MapLoader(props: Coordenadas) {
-  const [Mapa, setMapa] = useState<ComponentType<Coordenadas> | null>(null)
+export function MapLoader({lat, lng, height}: MapProps) {
+  const [Mapa, setMapa] = useState<ComponentType<MapProps> | null>(null)
 
   useEffect(() => {
     import("./Map").then((m) => setMapa(() => m.AddressMap))
   }, [])
 
-  if (!Mapa) return <div style={{ width: "100%", height: 700 }} />
+  if (!Mapa) return <div style={{ width: "100%", height: height }} />
 
-  return <Mapa {...props} />
+  return <Mapa lat={lat} lng={lng} height={height} />
 }

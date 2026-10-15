@@ -9,7 +9,7 @@ export function Consulta() {
   const { pendiente, editar, confirmarConsulta } = useConsulta()
 
   return (
-    <section className=" flex w-full  flex-row gap-10">
+    <section className=" flex w-full  flex-row gap-10 mt-12">
       <FormularioConsulta></FormularioConsulta>
       <Mapa></Mapa>
       {pendiente && (

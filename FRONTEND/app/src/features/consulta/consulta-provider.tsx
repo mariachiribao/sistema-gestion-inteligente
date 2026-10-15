@@ -11,11 +11,16 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [resultado, setResultado] = useState<string | null>(null)
-  const [punto, setPunto] = useState<Punto>({
-    lat: consulta.context.location.latitude,
-    lng: consulta.context.location.longitude,
-  })
-  const [pendiente, setPendiente] = useState< ConsultaRespuesta | null>(null)
+
+  const COORDS_DEFAULT: Punto = {
+    lat: -34.603722,
+    lng: -58.381592,
+  }
+  const [punto, setPunto] = useState<Punto>(COORDS_DEFAULT)
+
+  
+  const [pendiente, setPendiente] = useState<ConsultaRespuesta | null>(null)
+  const [consultaIniciada, setConsultaIniciada] = useState<boolean>(false)
 
   async function onConsultar(e?: React.FormEvent) {
     if (e) e.preventDefault()
@@ -36,9 +41,8 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
         throw new Error("No se encontraron coordenadas válidas para esta consulta.")
       }
 
-      setPendiente(respuesta)     
+      setPendiente(respuesta)
       setResultado(respuesta.answer || "Consulta procesada con éxito.")
-      console.log(respuesta.context)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ocurrió un error inesperado al realizar la consulta.")
     } finally {
@@ -49,18 +53,22 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
   function confirmarConsulta() {
     if (!pendiente) return
 
-    setPunto({
-      lat: pendiente.context.location.latitude,
-      lng: pendiente.context.location.longitude,
-    })
+    actualizarMapa()
     setResultado(pendiente.answer || "Consulta procesada con éxito.")
     setPendiente(null)
+    setConsultaIniciada(true);
   }
 
   function editar() {
     setPendiente(null)
   }
 
+  function actualizarMapa() {
+    setPunto({
+      lat: pendiente.context.location.latitude,
+      lng: pendiente.context.location.longitude,
+    })
+  }
 
   function cambiarTexto(value: string) {
     setTexto(value)
@@ -69,7 +77,7 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ConsultaContext.Provider
-      value={{ texto, cargando, error, resultado, punto, setTexto: cambiarTexto, consultar: onConsultar, pendiente, editar, confirmarConsulta }}
+      value={{ texto, cargando, error, resultado, punto, setTexto: cambiarTexto, consultar: onConsultar, pendiente, editar, confirmarConsulta, consultaIniciada }}
     >
       {children}
     </ConsultaContext.Provider>

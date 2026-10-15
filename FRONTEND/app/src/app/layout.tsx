@@ -1,6 +1,8 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Nav from "../components/nav/Nav";
+import { ConsultaProvider } from "../features/consulta/consulta-provider";
+import { Providers } from "./providers";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -16,7 +18,7 @@ export const metadata = {
   title: "ARGENTINA EMPRENDE",
   description: "Busuqueda de requisitos y ubicacion para negocios en toda argentina",
   icons: {
-    icon: '/logo2.svg', 
+    icon: '/logo2.svg',
   },
 };
 
@@ -26,13 +28,15 @@ export default function RootLayout({ children }) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col gap-12">
-        <header>
-          <Nav></Nav>
-        </header>
-        <main>
-          {children}
-        </main>
+      <body className="min-h-full flex flex-col">
+        <Providers>
+          <header>
+            <Nav></Nav>
+          </header>
+          <main>
+            {children}
+          </main>
+        </Providers>
       </body>
     </html>
   );

@@ -1,0 +1,28 @@
+"use client"
+
+import { useConsulta } from "../../features/consulta/use-consulta"
+import { MapLoader } from "../../features/mapa/components/MapLoader"
+import ResumeCase from "../resumeCase/ResumeCase"
+
+export function MainStarted() {
+  const { punto } = useConsulta()
+
+  return (
+    <section className=" flex w-full flex-col gap-10">
+      <section className="w-full">
+        <MapLoader lat={punto.lat} lng={punto.lng} height={"20rem"} ></MapLoader>
+      </section>
+      <section className="flex flex-row flex-1 items-center justify-center">
+        <div className="w-[20%]">
+
+        </div>
+        <div className="w-[60%]">
+          <ResumeCase />
+        </div>
+        <div className="w-[20%]">
+
+        </div>
+      </section>
+    </section>
+  )
+}
