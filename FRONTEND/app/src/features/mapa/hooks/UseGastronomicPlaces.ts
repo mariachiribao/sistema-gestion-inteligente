@@ -1,5 +1,5 @@
 // hooks/useGastronomicPlaces.ts
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 type PlaceFeature = {
   type: 'Feature';
@@ -26,39 +26,69 @@ type FeatureCollection = {
   features: PlaceFeature[];
 };
 
-const OVERPASS_URLS = [
-  'https://overpass.nextgis.com/my-6rtzvkk9Qd47V2nHykTAF9Arg8eM5bNT/api/interpreter',
-  /*'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-  'https://overpass-api.de/api/interpreter',*/
-];
+const OVERPASS_URL =
+  'https://overpass.nextgis.com/my-6rtzvkk9Qd47V2nHykTAF9Arg8eM5bNT/api/interpreter';
+
+const CACHE_PREFIX = 'gastro-places-';
+const CACHE_DURATION_MS = 10 * 60 * 1000; // 10 minutos
+
+function getCacheKey(lat: number, lon: number, radiusKm: number) {
+  // Redondeamos para que pequeñas variaciones usen la misma clave
+  const latKey = lat.toFixed(4);
+  const lonKey = lon.toFixed(4);
+  return `${CACHE_PREFIX}${latKey}_${lonKey}_${radiusKm}`;
+}
+
+function getFromCache(key: string): FeatureCollection | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+
+    const { data, timestamp } = JSON.parse(raw);
+    if (Date.now() - timestamp > CACHE_DURATION_MS) {
+      sessionStorage.removeItem(key);
+      return null;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function saveToCache(key: string, data: FeatureCollection) {
+  try {
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({ data, timestamp: Date.now() })
+    );
+  } catch {
+    // sessionStorage lleno o deshabilitado
+  }
+}
 
 async function queryOverpass(query: string): Promise<any> {
-  let lastError: Error | null = null;
+  const response = await fetch(OVERPASS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: `data=${encodeURIComponent(query)}`,
+  });
 
-  for (const url of OVERPASS_URLS) {
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: `data=${encodeURIComponent(query)}`,
-      });
+  const text = await response.text();
 
-      if (response.ok) {
-        return await response.json();
-      }
+  if (!response.ok || text.trim().startsWith('<?xml') || text.trim().startsWith('<')) {
+    console.error('[Overpass] Error completo:');
+    console.error(text);
 
-      lastError = new Error(`HTTP ${response.status}`);
-    } catch (err: any) {
-      lastError = err;
-      // sigue con la siguiente instancia
+    if (text.includes('duplicate_query')) {
+      throw new Error('duplicate_query');
     }
+
+    throw new Error(`Overpass error (${response.status})`);
   }
 
-  throw lastError || new Error('Todas las instancias de Overpass fallaron');
+  return JSON.parse(text);
 }
 
 export function useGastronomicPlaces(
@@ -70,28 +100,51 @@ export function useGastronomicPlaces(
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const lastQueryRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (lat == null || lon == null) return;
+    if (lat == null || lon == null) {
+      setLoading(false);
+      return;
+    }
+
+    const cacheKey = getCacheKey(lat, lon, radiusKm);
+
+    // 1. Intentar cargar desde caché primero
+    const cached = getFromCache(cacheKey);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    const radiusMeters = Math.round(radiusKm * 1000);
+
+    const uniqueComment = `// ${Date.now()}`;
+
+    const query = `
+      [out:json][timeout:25];
+      (
+        node["amenity"~"^(restaurant|cafe|bar|pub|fast_food|food_court|ice_cream|biergarten)$"](around:${radiusMeters},${lat},${lon});
+        way["amenity"~"^(restaurant|cafe|bar|pub|fast_food|food_court|ice_cream|biergarten)$"](around:${radiusMeters},${lat},${lon});
+      );
+      out center;
+      ${uniqueComment}
+    `.trim();
+
+    if (lastQueryRef.current === query) return;
 
     let cancelled = false;
+    lastQueryRef.current = query;
 
-    const fetchPlaces = async () => {
-      setLoading(true);
-      setError(null);
+    setLoading(true);
+    setError(null);
 
+    (async () => {
       try {
-        const radiusMeters = radiusKm * 1000;
-
-        const query = `
-          [out:json][timeout:25];
-          (
-            node["amenity"~"^(restaurant|cafe|bar|pub|fast_food|food_court|ice_cream|biergarten)$"](around:${radiusMeters},${lat},${lon});
-            way["amenity"~"^(restaurant|cafe|bar|pub|fast_food|food_court|ice_cream|biergarten)$"](around:${radiusMeters},${lat},${lon});
-          );
-          out center;
-        `;
-
         const json = await queryOverpass(query);
+        if (cancelled) return;
 
         const features: PlaceFeature[] = (json.elements || [])
           .filter((el: any) => el.lat && el.lon)
@@ -104,9 +157,9 @@ export function useGastronomicPlaces(
             const address = [street, number, city].filter(Boolean).join(', ') || '';
 
             return {
-              type: 'Feature',
+              type: 'Feature' as const,
               geometry: {
-                type: 'Point',
+                type: 'Point' as const,
                 coordinates: [el.lon, el.lat],
               },
               properties: {
@@ -124,26 +177,32 @@ export function useGastronomicPlaces(
             };
           });
 
-        if (!cancelled) {
-          setData({
-            type: 'FeatureCollection',
-            features,
-          });
-        }
+        const result: FeatureCollection = {
+          type: 'FeatureCollection',
+          features,
+        };
+
+        setData(result);
+        saveToCache(cacheKey, result); // Guardar en caché
       } catch (err: any) {
-        if (!cancelled) {
-          setError(err.message || 'Error desconocido');
-          setData(null);
+        if (cancelled) return;
+
+        console.error('[Overpass] Error:', err.message);
+
+        if (err.message === 'duplicate_query') {
+          setError('Consulta reciente, espera un momento o refresca más tarde');
+        } else {
+          setError(err.message || 'Error al cargar locales');
         }
+        setData(null);
       } finally {
         if (!cancelled) setLoading(false);
       }
-    };
-
-    fetchPlaces();
+    })();
 
     return () => {
       cancelled = true;
+      lastQueryRef.current = null;
     };
   }, [lat, lon, radiusKm]);
 
