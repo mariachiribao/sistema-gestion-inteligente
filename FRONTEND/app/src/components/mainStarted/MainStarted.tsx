@@ -10,7 +10,7 @@ export function MainStarted() {
   return (
     <section className=" flex w-full flex-col gap-10">
       <section className="w-full">
-        <MapLoader lat={punto.lat} lng={punto.lng} height={"20rem"} ></MapLoader>
+        <MapLoader lat={punto.lat} lng={punto.lng} height={"20rem"} withPlaces={true} radius={0.1} ></MapLoader>
       </section>
       <section className="flex flex-row flex-1 items-center justify-center">
         <div className="w-[20%]">

@@ -7,7 +7,7 @@ import type { MapProps } from "../types.js"
 
 setWorkerUrl("/maplibre/maplibre-gl-worker.mjs")
 
-export function AddressMap({ lat, lng, height }: MapProps) {
+export function AddressMap({ lat, lng, height, onMapLoad }: MapProps) {
   const container = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -49,6 +49,8 @@ export function AddressMap({ lat, lng, height }: MapProps) {
     )
 
     new Marker().setLngLat([lng, lat]).addTo(map)
+
+    onMapLoad?.(map)
 
     return () => map.remove()
   }, [lat, lng])
