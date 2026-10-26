@@ -1,3 +1,11 @@
+export interface DatosConsulta {
+  actividadCompatible: boolean
+  plancheta: string
+  mixturaUso: string
+  rubroCodigo: string
+  rubroDescripcion?: string
+}
+
 export type ConsultaRespuesta = {
   query_id: string
   answer: string
@@ -11,7 +19,7 @@ export type ConsultaRespuesta = {
       longitude: number
       smp: string | null
     }
-    territory: Record<string, unknown>
+    territory: DatosConsulta
     procedures: unknown[]
   }
   evidence: unknown[]

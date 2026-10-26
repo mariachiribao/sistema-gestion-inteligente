@@ -3,9 +3,10 @@
 import { useConsulta } from "../../features/consulta/use-consulta"
 import { MapLoader } from "../../features/mapa/components/MapLoader"
 import ResumeCase from "../resumeCase/ResumeCase"
+import UbicResume from "../resumeCase/UbicResume"
 
 export function MainStarted() {
-  const { punto } = useConsulta()
+  const { punto, consultaConfirmada } = useConsulta()
 
   return (
     <section className=" flex w-full flex-col gap-10">
@@ -16,8 +17,9 @@ export function MainStarted() {
         <div className="w-[20%]">
 
         </div>
-        <div className="w-[60%]">
+        <div className="flex w-[60%] flex-col gap-10">
           <ResumeCase />
+          {consultaConfirmada && <UbicResume data={consultaConfirmada.context.territory} />}
         </div>
         <div className="w-[20%]">
 

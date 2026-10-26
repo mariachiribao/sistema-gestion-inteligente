@@ -11,7 +11,12 @@
       "longitude": -58.402030,
       "smp": null
     },
-    "territory": {},
+    "territory": {
+      "actividadCompatible": true,
+      "plancheta": "12",
+      "mixturaUso": "Área de Alta Mixtura de Usos del Suelo 4: corresponde a las áreas destinadas a la residencia, conectividad densa, servicios y comercios de escala mediana y grande.",
+      "rubroCodigo": "1.5"
+    },
     "procedures": []
   },
   "evidence": []

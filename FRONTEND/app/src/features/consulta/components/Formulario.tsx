@@ -56,7 +56,13 @@ export function FormularioConsulta() {
                                 "Consultar"
                             )}
                         </button>
-                        <a className="text-base font-semibold text-link cursor-pointer ">Ver un ejemplo</a>
+                        <button
+                            type="button"
+                            onClick={() => setTexto("habilitar cafeteria en Av corrientes 2500")}
+                            className="text-base font-semibold text-link cursor-pointer"
+                        >
+                            Ver un ejemplo
+                        </button>
                     </section>
                 </div>
 

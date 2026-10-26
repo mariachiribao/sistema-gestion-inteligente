@@ -78,13 +78,12 @@ async function queryOverpass(query: string): Promise<any> {
   const text = await response.text();
 
   if (!response.ok || text.trim().startsWith('<?xml') || text.trim().startsWith('<')) {
-    console.error('[Overpass] Error completo:');
-    console.error(text);
-
     if (text.includes('duplicate_query')) {
       throw new Error('duplicate_query');
     }
 
+    console.error('[Overpass] Error completo:');
+    console.error(text);
     throw new Error(`Overpass error (${response.status})`);
   }
 
@@ -187,11 +186,10 @@ export function useGastronomicPlaces(
       } catch (err: any) {
         if (cancelled) return;
 
-        console.error('[Overpass] Error:', err.message);
-
         if (err.message === 'duplicate_query') {
           setError('Consulta reciente, espera un momento o refresca más tarde');
         } else {
+          console.error('[Overpass] Error:', err.message);
           setError(err.message || 'Error al cargar locales');
         }
         setData(null);

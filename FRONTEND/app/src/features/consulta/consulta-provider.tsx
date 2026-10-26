@@ -20,6 +20,7 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
 
   
   const [pendiente, setPendiente] = useState<ConsultaRespuesta | null>(null)
+  const [consultaConfirmada, setConsultaConfirmada] = useState<ConsultaRespuesta | null>(null)
   const [consultaIniciada, setConsultaIniciada] = useState<boolean>(false)
 
   async function onConsultar(e?: React.FormEvent) {
@@ -33,6 +34,7 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
 
     setError(null)
     setCargando(true)
+    setConsultaConfirmada(null)
 
     try {
       const respuesta = await consultar(consultaLimpia)
@@ -53,6 +55,7 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
   function confirmarConsulta() {
     if (!pendiente) return
 
+    setConsultaConfirmada(pendiente)
     actualizarMapa()
     setResultado(pendiente.answer || "Consulta procesada con éxito.")
     setPendiente(null)
@@ -77,7 +80,7 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ConsultaContext.Provider
-      value={{ texto, cargando, error, resultado, punto, setTexto: cambiarTexto, consultar: onConsultar, pendiente, editar, confirmarConsulta, consultaIniciada }}
+      value={{ texto, cargando, error, resultado, punto, pendiente, consultaConfirmada, setTexto: cambiarTexto, consultar: onConsultar, editar, confirmarConsulta, consultaIniciada }}
     >
       {children}
     </ConsultaContext.Provider>

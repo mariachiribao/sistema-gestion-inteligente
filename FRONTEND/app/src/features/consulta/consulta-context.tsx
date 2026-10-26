@@ -12,6 +12,7 @@ export type ConsultaContextValue = {
   resultado: string | null
   punto: Punto
   pendiente: ConsultaRespuesta | null
+  consultaConfirmada: ConsultaRespuesta | null
   setTexto: (texto: string) => void
   consultar: (e?: React.FormEvent) => void
   editar: (e?: React.FormEvent) => void
