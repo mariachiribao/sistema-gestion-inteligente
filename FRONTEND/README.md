@@ -21,7 +21,7 @@ La base fue iniciada con:
 
 * Next.js
 * React
-* JavaScript
+* TypeScript
 * Tailwind CSS
 
 Esta base corresponde al punto de partida técnico del proyecto y no representa todavía la plataforma terminada.
@@ -107,3 +107,22 @@ Agregar una breve descripción de lo realizado y crear el Pull Request.
 El cambio será revisado por el equipo y, una vez aprobado, se integrará a `main`.
 
 **No realizar Push directamente sobre `main`.**
+
+
+### 9. Ejecucion de Prueba
+
+Desde la consola de comandos ingresar a ruta del proyecto
+
+* cd sistema-gestion-inteligente/frontend/app
+
+instalar dependencias del proyecto
+
+* npm i 
+
+Ejecutar entorno de prueba
+
+* npm run dev
+
+Ingresar desde el navegador
+
+* http://localhost:3000 o lo que te aparesca en la consola
