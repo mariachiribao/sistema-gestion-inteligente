@@ -20,9 +20,13 @@ export function AddressMap({ lat, lng, height, onMapLoad }: MapProps) {
       zoom: 15,
     })
 
+    map.on("load", () => {
+      const style = map.getStyle()
+      if (!style?.layers) return      
+    })
+
     map.addControl(new NavigationControl(), "top-right")
     map.addControl(new FullscreenControl(), "top-right")
-    map.addControl(new GeolocateControl({ trackUserLocation: true }), "top-right")
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left")
     map.addControl(
       {

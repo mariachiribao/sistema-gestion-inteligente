@@ -5,6 +5,7 @@
   --foreground: #171717;
   --link: #035C80;
   --blue-button: #1D3343;
+  --textColor: #fafafa;
 }
 
 @theme inline {
@@ -14,7 +15,8 @@
   --font-mono: var(--font-geist-mono);
   --color-nav: #D6E4F6;
   --color-link: var(--link);
-  --color-button: var(--blue-button)
+  --color-button: var(--blue-button);
+  --color-textColor: var(--textColor)
 }
 
 @media (prefers-color-scheme: light) {
@@ -30,4 +32,21 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+
+@layer utilities {
+  .animate-gradient {
+    background-size: 400% 400%;
+    animation: gradient 12s ease infinite;
+  }
+}
+
+@keyframes gradient {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
 }

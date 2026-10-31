@@ -1,8 +1,8 @@
 'use client';
 
-import { Consulta } from "../../features/consulta/components/Consulta";
 import { useConsulta } from "../../features/consulta/use-consulta";
 import { MainStarted } from "../../components/mainStarted/MainStarted";
+import { Main } from "../../features/main/Main";
 
 
 
@@ -17,8 +17,8 @@ export default function PageLayout() {
                     <MainStarted /> 
                 </main>
             ):(
-                <main className="flex flex-1 w-full max-w-6xl flex-col items-center justify-between sm:items-start">
-                    <Consulta />
+                <main className="w-full">
+                    <Main></Main>
                 </main>
             )}   
                 

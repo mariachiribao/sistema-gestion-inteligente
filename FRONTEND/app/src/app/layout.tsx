@@ -1,7 +1,6 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Nav from "../components/nav/Nav";
-import { ConsultaProvider } from "../features/consulta/consulta-provider";
 import { Providers } from "./providers";
 
 const geistSans = Geist({
@@ -30,9 +29,10 @@ export default function RootLayout({ children }) {
     >
       <body className="min-h-full flex flex-col">
         <Providers>
-          <header>
+          {/* Esperando un nav nuevo 
+          <header> 
             <Nav></Nav>
-          </header>
+          </header> */}
           <main>
             {children}
           </main>
