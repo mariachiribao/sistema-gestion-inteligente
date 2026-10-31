@@ -1,0 +1,15 @@
+{
+  "name": "sgi-qa-cypress",
+  "version": "1.0.0",
+  "description": "Suite de automatización QA con Cypress (E2E UI y Contrato API) para Sistema de Gestión Inteligente",
+  "private": true,
+  "scripts": {
+    "cy:open": "cypress open",
+    "cy:run": "cypress run",
+    "cy:run:ui": "cypress run --spec \"cypress/e2e/ui/**/*.cy.js\"",
+    "cy:run:api": "cypress run --spec \"cypress/e2e/api/**/*.cy.js\""
+  },
+  "devDependencies": {
+    "cypress": "^14.2.0"
+  }
+}
