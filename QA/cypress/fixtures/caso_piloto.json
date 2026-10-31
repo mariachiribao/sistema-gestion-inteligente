@@ -1,0 +1,24 @@
+{
+  "casoPiloto": {
+    "consultaNatural": "Quiero abrir una cafetería en Av. Corrientes 2500",
+    "consultaEjemploUI": "habilitar cafeteria en Av corrientes 2500",
+    "actividadEsperada": "Cafetería",
+    "direccionEsperada": "Av. Corrientes 2500, CABA",
+    "planchetaEsperada": "12",
+    "mixturaEsperada": "Área de Alta Mixtura de Usos del Suelo 4",
+    "rubroCodigoEsperado": "1.5",
+    "superficieExpresM2": 120,
+    "superficieGeneralM2": 280
+  },
+  "casosNegativos": {
+    "consultaConErrorSimulado": "Quiero hacer una consulta con error en el servidor",
+    "actividadFueraDeAlcance": "Quiero renovar mi licencia de conducir en Av. Corrientes 2500",
+    "actividadAmbigua": "Quiero abrir un local de comida en Corrientes 2500"
+  },
+  "casosDirecciones": {
+    "direccionInexistente": "Calle Inexistente 99999",
+    "direccionFueraDeCABA": "Av. Maipú 1500, Vicente López",
+    "direccionSinAltura": "Av. Corrientes",
+    "consultaSinDireccion": "Quiero habilitar una cafetería"
+  }
+}
