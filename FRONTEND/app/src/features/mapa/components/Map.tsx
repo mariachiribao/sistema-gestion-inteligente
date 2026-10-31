@@ -3,11 +3,11 @@
 import { useEffect, useRef } from "react"
 import { AttributionControl, FullscreenControl, GeolocateControl, Map, Marker, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
-import type { Coordenadas } from "../types.js"
+import type { MapProps } from "../types.js"
 
 setWorkerUrl("/maplibre/maplibre-gl-worker.mjs")
 
-export function AddressMap({ lat, lng }: Coordenadas) {
+export function AddressMap({ lat, lng, height, onMapLoad }: MapProps) {
   const container = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -50,8 +50,10 @@ export function AddressMap({ lat, lng }: Coordenadas) {
 
     new Marker().setLngLat([lng, lat]).addTo(map)
 
+    onMapLoad?.(map)
+
     return () => map.remove()
   }, [lat, lng])
 
-  return <div ref={container} style={{ width: "100%", height: 400 }} />
+  return <div ref={container} style={{ width: "100%", height: height }} />
 }

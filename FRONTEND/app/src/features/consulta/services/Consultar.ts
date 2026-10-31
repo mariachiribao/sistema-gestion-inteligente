@@ -13,13 +13,5 @@ export async function consultar(texto: string) {
     ...consulta,
     query: texto,
     answer: `Información de trámites encontrada para: "${texto}"`,
-    context: {
-      ...consulta.context,
-      location: {
-        latitude: -34.6037,
-        longitude: -58.3816,
-        smp: null,
-      },
-    },
   }
 }
