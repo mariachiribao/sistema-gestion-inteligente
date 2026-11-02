@@ -31,7 +31,7 @@ export function MainStarted() {
         </div>
         <div className="flex w-[60%] flex-col gap-10">
           <ResumeCase />
-          {consultaConfirmada && <UbicResume data={consultaConfirmada.context.territory} />}
+          {consultaConfirmada && <UbicResume data={consultaConfirmada.territory} />}
         </div>
         <div className="w-[20%]">
 

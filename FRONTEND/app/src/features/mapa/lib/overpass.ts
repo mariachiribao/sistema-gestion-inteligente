@@ -1,25 +1,5 @@
+
 import { PlaceFeature } from "../types"
-
-const OVERPASS_URL =
-  "https://overpass.nextgis.com/my-6rtzvkk9Qd47V2nHykTAF9Arg8eM5bNT/api/interpreter"
-
-export async function queryOverpass(query: string): Promise<any> {
-  const response = await fetch(OVERPASS_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: `data=${encodeURIComponent(query)}`,
-  })
-
-  const text = await response.text()
-
-  if (!response.ok || text.trim().startsWith("<?xml") || text.trim().startsWith("<")) {
-    if (text.includes("duplicate_query")) throw new Error("duplicate_query")
-    console.error("[Overpass] Error completo:", text)
-    throw new Error(`Overpass error (${response.status})`)
-  }
-
-  return JSON.parse(text)
-}
 
 export function buildGastronomicQuery(
   lat: number,

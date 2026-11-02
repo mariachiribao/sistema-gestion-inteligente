@@ -1,9 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { consultar } from "./services/Consultar"
 import { ConsultaContext, type Punto } from "./consulta-context"
 import { ConsultaRespuesta } from "./types"
+import { consultarTerritorioConDatos, parseWithGroq } from "../main/actions"
 
 export function ConsultaProvider({ children }: { children: React.ReactNode }) {
   const [texto, setTexto] = useState("")
@@ -25,50 +25,81 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
   const [placesRefreshKey, setPlacesRefreshKey] = useState(0)
 
   async function onConsultar(e?: React.FormEvent) {
-    if (e) e.preventDefault()
+    if (e) e.preventDefault();
 
-    const consultaLimpia = texto.trim()
+    const consultaLimpia = texto.trim();
     if (!consultaLimpia) {
-      setError("Por favor, ingresa qué trámite o actividad deseas realizar y la dirección.")
-      return
+      setError("Por favor, ingresa qué trámite o actividad deseas realizar y la dirección.");
+      return;
     }
 
-    setError(null)
-    setCargando(true)
-    setConsultaConfirmada(null)
+    setError(null);
+    setCargando(true);
+    setConsultaConfirmada(null);
+    setPendiente(null);
 
     try {
-      const respuesta = await consultar(consultaLimpia)
+      // Solo parseamos con Groq (sin llamar al backend todavía)
+      const parsed = await parseWithGroq(consultaLimpia);
 
-      if (!respuesta?.context?.location?.latitude || !respuesta?.context?.location?.longitude) {
-        throw new Error("No se encontraron coordenadas válidas para esta consulta.")
+      if (parsed.error || !parsed.actividad || !parsed.direccion) {
+        throw new Error(parsed.error || "No se pudo extraer actividad y dirección");
       }
 
-      setPendiente(respuesta)
-      setResultado(respuesta.answer || "Consulta procesada con éxito.")
-
-      setPunto({
-        lat: respuesta.context.location.latitude,
-        lng: respuesta.context.location.longitude,
-      })
-      setPlacesRefreshKey((k) => k + 1)
-
+      // Armamos un pendiente temporal solo con lo extraído
+      setPendiente({
+        query_id: "temp",
+        answer: "",
+        activity: parsed.actividad,
+        address: parsed.direccion,
+        location: {
+          latitude: 0,
+          longitude: 0,
+          smp: null,
+        },
+        territory: undefined,
+        procedures: [],
+        evidence: [],
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Ocurrió un error inesperado al realizar la consulta.")
+      setError(err instanceof Error ? err.message : "Ocurrió un error inesperado al realizar la consulta.");
     } finally {
-      setCargando(false)
+      setCargando(false);
     }
   }
 
-  function confirmarConsulta() {
-    if (!pendiente) return
+  async function confirmarConsulta() {
+    if (!pendiente) return;
 
-    setConsultaConfirmada(pendiente)
-    actualizarMapa()
-    setResultado(pendiente.answer || "Consulta procesada con éxito.")
-    setPendiente(null)
-    setConsultaIniciada(true)
-    setPlacesRefreshKey((k) => k + 1)   // ← también aquí si quieres
+    setCargando(true);
+    setError(null);
+
+    try {
+      const actividad = pendiente.activity ?? "";
+      const direccion = pendiente.address ?? "";
+
+      // Ahora sí llamamos al backend
+      const respuesta = await consultarTerritorioConDatos(actividad, direccion); // o adaptá consultarTerritorio
+      console.log(respuesta.location.latitude);
+      const lat = respuesta?.location?.latitude;
+      const lng = respuesta?.location?.longitude;
+
+      if (!lat || !lng) {
+        throw new Error("No se encontraron coordenadas válidas");
+      }
+
+      setConsultaConfirmada(respuesta);
+      setResultado(respuesta.answer || "Consulta procesada con éxito.");
+      setPunto({ lat, lng });
+      setPendiente(null);
+      setConsultaIniciada(true);
+      setPlacesRefreshKey((k) => k + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error al confirmar");
+    } finally {
+      setCargando(false);
+      setPendiente(null);
+    }
   }
 
   async function updateMap() {
@@ -94,16 +125,16 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
   }
 
 
-  
+
   function editar() {
     setPendiente(null)
   }
 
   function actualizarMapa() {
-    if (!pendiente?.context?.location) return
+    if (!pendiente?.location) return
     setPunto({
-      lat: pendiente.context.location.latitude,
-      lng: pendiente.context.location.longitude,
+      lat: pendiente.location.latitude,
+      lng: pendiente.location.longitude,
     })
   }
 
@@ -126,6 +157,7 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
         placesRefreshKey,
         radius,
         setRadius,
+        setPendiente,
         setTexto: cambiarTexto,
         consultar: onConsultar,
         editar,

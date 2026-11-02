@@ -15,6 +15,7 @@ export type ConsultaContextValue = {
   consultaConfirmada: ConsultaRespuesta | null
   placesRefreshKey: number
   radius: number
+  setPendiente: (pendiente: ConsultaRespuesta | null) => void
   setRadius: (radius: number) => void
   setTexto: (texto: string) => void
   consultar: (e?: React.FormEvent) => void

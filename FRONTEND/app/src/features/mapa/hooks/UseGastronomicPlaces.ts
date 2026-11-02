@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react"
-import { buildGastronomicQuery, mapOverpassElements, queryOverpass } from "../lib/overpass"
+import { buildGastronomicQuery, mapOverpassElements } from "../lib/overpass"
 import { getCacheKey, getFromCache, saveToCache } from "../Utils/session-cache"
 import { FeatureCollection } from "../types"
+import { queryOverpassAction } from "../actionsMap"
 
 export function useGastronomicPlaces(
   lat: number | null,
@@ -52,7 +53,7 @@ export function useGastronomicPlaces(
 
     ;(async () => {
       try {
-        const json = await queryOverpass(query)
+        const json = await queryOverpassAction(query)
         if (cancelled) return
 
         const result: FeatureCollection = {

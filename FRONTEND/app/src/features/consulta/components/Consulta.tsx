@@ -15,8 +15,8 @@ export function Consulta() {
       {pendiente && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/40 p-4">
           <PopUpConfirmarConsulta
-            actividad={pendiente.context.activity.name ?? ""}
-            ubicacion={pendiente.context.activity.address ?? ""}
+            actividad={pendiente.activity ?? ""}
+            ubicacion={pendiente.address ?? ""}
             onEditar={editar}
             onConfirmar={confirmarConsulta}
           />

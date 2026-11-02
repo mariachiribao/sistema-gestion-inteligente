@@ -4,6 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "predev": "node ./scripts/maplibre-worker.mjs",
     "prebuild": "node ./scripts/maplibre-worker.mjs",
     "dev": "next dev",
@@ -12,8 +13,11 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@google/generative-ai": "^0.24.1",
+    "@opennextjs/cloudflare": "^1.20.15",
     "maplibre-gl": "^6.11.2",
-    "next": "16.3.5",
+    "next": "^16.4.3",
+    "openai": "^7.47.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
@@ -25,6 +29,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
     "tailwindcss": "^4",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "wrangler": "^4.156.0"
   }
 }

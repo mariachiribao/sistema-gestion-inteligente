@@ -1,15 +1,25 @@
 "use client"
 
 import { useId, useState } from "react"
-import type { DatosConsulta } from "../../../features/consulta/types"
 
 type ConsultaCardProps = {
-  data: DatosConsulta
+  data: any // temporalmente any hasta que unifiques el tipo
 }
 
 export function ConsultaCard({ data }: ConsultaCardProps) {
-  const { actividadCompatible, plancheta, mixturaUso, rubroCodigo } = data
-  const mixturaResumen = mixturaUso.split(":")[0]
+  // Intentamos leer de ambos formatos (viejo y nuevo)
+  const actividadCompatible = data?.actividadCompatible ?? true // o la lógica que corresponda
+  const plancheta = data?.plancheta ?? data?.parcel?.smp ?? "—"
+  const mixturaUso = data?.mixturaUso
+    ?? (Array.isArray(data?.urbanism?.mixturas)
+      ? `Mixtura ${data.urbanism.mixturas.join(", ")}`
+      : "—")
+  const rubroCodigo = data?.rubroCodigo ?? "—"
+
+  const mixturaResumen = typeof mixturaUso === "string"
+    ? mixturaUso.split(":")[0]
+    : mixturaUso
+
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
 
@@ -59,7 +69,7 @@ export function ConsultaCard({ data }: ConsultaCardProps) {
             >
               <div className="space-y-3">
                 <div>
-                  <p className="text-xs font-medium text-slate-500">Plancheta</p>
+                  <p className="text-xs font-medium text-slate-500">Plancheta / SMP</p>
                   <p className="mt-1 break-words font-semibold text-slate-900">{plancheta}</p>
                 </div>
                 <div>
