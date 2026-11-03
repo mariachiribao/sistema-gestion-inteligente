@@ -91,6 +91,8 @@ export function HowToWork() {
             items={items2}
             moreButtonOpen={`Mostrar los pasos 1-${items2.requeriments.length}`}
             moreButtonClose={`Ocultar los pasos 1-${items2.requeriments.length}`}
+            footerNote="Cumplir el límite de superficie, por sí solo, no alcanza: deben cumplirse todas las condiciones."
+            footerLink="https://example.com"
           />
 
           <StepCard
@@ -104,6 +106,8 @@ export function HowToWork() {
             items={items3}
             moreButtonOpen={`Mostrar los pasos ${rango2Inicio}-${rango2Fin}`}
             moreButtonClose={`Ocultar los pasos ${rango2Inicio}-${rango2Fin}`}
+            footerNote="Cumplir el límite de superficie, por sí solo, no alcanza: deben cumplirse todas las condiciones."
+            footerLink="https://example.com"
           />
         </div>
 
