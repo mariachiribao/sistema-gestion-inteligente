@@ -16,7 +16,7 @@ export function MapLoader({
   lng,
   height,
   withPlaces = false,
-  radius = 1,               // radio visual (círculo)
+  radius = 1,
   onRadiusChange,
   onRadiusCommit,
 }: MapLoaderProps) {
@@ -25,7 +25,6 @@ export function MapLoader({
   const [mapReady, setMapReady] = useState(false)
   const mapRef = useRef<MapLibreMap | null>(null)
 
-  // Puntos: solo se actualizan con el radio confirmado
   const places = useGastronomicPlaces(lat, lng, committedRadius)
   const { data, loading, error } = withPlaces
     ? places
@@ -35,13 +34,12 @@ export function MapLoader({
     import("./Map").then((m) => setMapa(() => m.AddressMap))
   }, [])
 
-  // Capas: el círculo usa el radio visual
   useGastronomicLayers(
     mapRef.current,
     data,
     lat,
     lng,
-    radius,                    // ← radio visual
+    radius,
     withPlaces && mapReady
   )
 
@@ -56,7 +54,6 @@ export function MapLoader({
         onMapLoad={(map) => {
           mapRef.current = map
           setMapReady(true)
-          
         }}
       />
 
@@ -64,7 +61,6 @@ export function MapLoader({
         <>
           <MapCoverLoader loading={loading} />
           <MapStatusBadge loading={loading} error={error} count={data?.features.length} />
-          {/* <MapSearchButton onClick={updateMap} /> */}
 
           {onRadiusChange && onRadiusCommit && (
             <MapRadiusControl

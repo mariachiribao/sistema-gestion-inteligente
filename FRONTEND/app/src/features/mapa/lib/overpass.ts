@@ -4,19 +4,19 @@ import { PlaceFeature } from "../types"
 export function buildGastronomicQuery(
   lat: number,
   lon: number,
-  radiusMeters: number,
-  refreshKey: number
+  radius: number,
+  refreshKey: number = 0
 ) {
-  const uniqueComment = `// ${Date.now()}-${refreshKey}`
+  const timeout = 25 + (Date.now() % 10)
+
   return `
-    [out:json][timeout:25];
+    [out:json][timeout:${timeout}];
     (
-      node["amenity"~"^(restaurant|cafe|bar|pub|fast_food|food_court|ice_cream|biergarten)$"](around:${radiusMeters},${lat},${lon});
-      way["amenity"~"^(restaurant|cafe|bar|pub|fast_food|food_court|ice_cream|biergarten)$"](around:${radiusMeters},${lat},${lon});
+      node["amenity"~"^(restaurant|cafe|bar|pub|fast_food|food_court|ice_cream|biergarten)$"](around:${radius},${lat},${lon});
+      way["amenity"~"^(restaurant|cafe|bar|pub|fast_food|food_court|ice_cream|biergarten)$"](around:${radius},${lat},${lon});
     );
     out center;
-    ${uniqueComment}
-  `.trim()
+  `
 }
 
 export function mapOverpassElements(elements: any[]): PlaceFeature[] {

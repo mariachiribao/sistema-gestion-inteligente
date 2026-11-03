@@ -14,6 +14,7 @@ export function useGastronomicPlaces(
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const lastQueryRef = useRef<string | null>(null)
+  const abortRef = useRef(false)
 
   useEffect(() => {
     if (lat == null || lon == null) {
@@ -22,8 +23,7 @@ export function useGastronomicPlaces(
       return
     }
 
-    // Limpiar puntos anteriores al cambiar radio
-    setData(null)
+    abortRef.current = false
     setError(null)
     setLoading(true)
 
@@ -34,27 +34,40 @@ export function useGastronomicPlaces(
       if (cached) {
         setData(cached)
         setLoading(false)
-        setError(null)
         return
       }
     }
 
-    const query = buildGastronomicQuery(
-      lat,
-      lon,
-      Math.round(radiusKm * 1000),
-      refreshKey
-    )
+    const query = buildGastronomicQuery(lat, lon, Math.round(radiusKm * 1000), refreshKey)
 
-    if (lastQueryRef.current === query) return
+    // Evitar repetir la misma query
+    if (lastQueryRef.current === query) {
+      setLoading(false)
+      return
+    }
 
-    let cancelled = false
     lastQueryRef.current = query
 
-    ;(async () => {
+    const fetchWithRetry = async (retries = 3): Promise<any> => {
+      for (let i = 0; i < retries; i++) {
+        if (abortRef.current) return null
+        try {
+          return await queryOverpassAction(query)
+        } catch (err: any) {
+          if (err.message === "duplicate_query" && i < retries - 1) {
+            await new Promise(r => setTimeout(r, 1500 * (i + 1)))
+            continue
+          }
+          throw err
+        }
+      }
+      return null
+    }
+
+    const fetchData = async () => {
       try {
-        const json = await queryOverpassAction(query)
-        if (cancelled) return
+        const json = await fetchWithRetry()
+        if (abortRef.current || !json) return
 
         const result: FeatureCollection = {
           type: "FeatureCollection",
@@ -64,21 +77,18 @@ export function useGastronomicPlaces(
         setData(result)
         if (refreshKey === 0) saveToCache(cacheKey, result)
       } catch (err: any) {
-        if (cancelled) return
-
-        setError(
-          err.message === "duplicate_query"
-            ? "Consulta reciente, espera un momento o refresca más tarde"
-            : err.message || "Error al cargar locales"
-        )
+        if (abortRef.current) return
+        setError(err.message || "Error al cargar locales")
         setData(null)
       } finally {
-        if (!cancelled) setLoading(false)
+        if (!abortRef.current) setLoading(false)
       }
-    })()
+    }
+
+    fetchData()
 
     return () => {
-      cancelled = true
+      abortRef.current = true
       lastQueryRef.current = null
     }
   }, [lat, lon, radiusKm, refreshKey])

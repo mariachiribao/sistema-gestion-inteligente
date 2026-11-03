@@ -80,7 +80,6 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
 
       // Ahora sí llamamos al backend
       const respuesta = await consultarTerritorioConDatos(actividad, direccion); // o adaptá consultarTerritorio
-      console.log(respuesta.location.latitude);
       const lat = respuesta?.location?.latitude;
       const lng = respuesta?.location?.longitude;
 
@@ -121,7 +120,6 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
       await onConsultar()
     }
 
-    console.log("updateMap ejecutado → mapa movido y locales refrescados")
   }
 
 

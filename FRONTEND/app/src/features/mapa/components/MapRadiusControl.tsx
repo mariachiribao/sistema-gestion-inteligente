@@ -32,8 +32,7 @@ export function MapRadiusControl({ radius, onChange, onCommit }: Props) {
                     }}
                     onMouseUp={(e) => onCommit?.(Number(e.currentTarget.value))}
                     onTouchEnd={(e) => onCommit?.(Number(e.currentTarget.value))}
-                    className="w-24"
-                />
+                    className="w-24 pointer-events-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-moz-range-thumb]:pointer-events-auto" />
                 <span className="text-xs text-gray-600">
                     {localRadius.toFixed(2)} km
                 </span>

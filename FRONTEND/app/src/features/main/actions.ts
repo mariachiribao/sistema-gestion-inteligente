@@ -119,7 +119,6 @@ export async function consultarTerritorioConDatos(
       default:
         try {
           const err = await res.json();
-          console.log(res.status);
           message = err?.detail || err?.message || message;
         } catch {
           // ignore

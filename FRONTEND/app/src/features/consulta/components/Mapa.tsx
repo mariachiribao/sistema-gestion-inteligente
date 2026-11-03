@@ -4,7 +4,11 @@ import { useEffect, useState } from "react"
 import { MapLoader } from "../../mapa/components/MapLoader"
 import { useConsulta } from "../use-consulta"
 
-export function Mapa() {
+type MapaProps = {
+  height?: string
+}
+
+export function Mapa({ height }: MapaProps) {
   const { radius, setRadius, punto } = useConsulta()
   const [visualRadius, setVisualRadius] = useState(radius)
 
@@ -18,7 +22,7 @@ export function Mapa() {
         <MapLoader
           lat={punto.lat}
           lng={punto.lng}
-          height="50rem"
+          height={height}
           withPlaces
           radius={visualRadius}          
           onRadiusChange={setVisualRadius}
