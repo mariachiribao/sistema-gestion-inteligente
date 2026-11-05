@@ -16,16 +16,7 @@
   --color-nav: #D6E4F6;
   --color-link: var(--link);
   --color-button: var(--blue-button);
-  --color-textColor: var(--textColor)
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    --background: #171717;
-    --foreground: #ededed;
-    --link: #035C80;
-    --blue-button: #1D3343;
-  }
+  --color-textColor: var(--textColor);
 }
 
 body {

@@ -22,6 +22,7 @@ export type ConsultaContextValue = {
   editar: (e?: React.FormEvent) => void
   confirmarConsulta: (e?: React.FormEvent) => void
   updateMap: () => void
+  volverAConsulta: () => void
   consultaIniciada: boolean
 }
 

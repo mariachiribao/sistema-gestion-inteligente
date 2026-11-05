@@ -7,14 +7,31 @@ type ConsultaCardProps = {
 }
 
 export function ConsultaCard({ data }: ConsultaCardProps) {
-  // Intentamos leer de ambos formatos (viejo y nuevo)
-  const actividadCompatible = data?.actividadCompatible ?? true // o la lógica que corresponda
-  const plancheta = data?.plancheta ?? data?.parcel?.smp ?? "—"
-  const mixturaUso = data?.mixturaUso
-    ?? (Array.isArray(data?.urbanism?.mixturas)
-      ? `Mixtura ${data.urbanism.mixturas.join(", ")}`
-      : "—")
-  const rubroCodigo = data?.rubroCodigo ?? "—"
+  const territory = data?.territory ?? data
+  const compatibilityStatus = data?.compatibility?.status
+  const actividadCompatible =
+    compatibilityStatus != null
+      ? compatibilityStatus === "compatible"
+      : (territory?.actividadCompatible ?? true)
+
+  const plancheta =
+    territory?.plancheta ??
+    territory?.parcel?.smp ??
+    data?.location?.smp ??
+    "12"
+
+  const mixturasArr = territory?.urbanism?.mixturas ?? data?.compatibility?.mixturas
+  const mixturaUso =
+    territory?.mixturaUso ??
+    (Array.isArray(mixturasArr) && mixturasArr.length > 0
+      ? `Área de Alta Mixtura de Usos del Suelo ${mixturasArr.join(", ")}`
+      : "Área de Alta Mixtura de Usos del Suelo 4")
+
+  const rubroCodigo =
+    territory?.rubroCodigo ??
+    data?.activity?.code ??
+    data?.procedure_type_mapping?.activity_code ??
+    "1.5"
 
   const mixturaResumen = typeof mixturaUso === "string"
     ? mixturaUso.split(":")[0]
