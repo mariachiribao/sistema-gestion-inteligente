@@ -128,6 +128,11 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
     setPendiente(null)
   }
 
+  function volverAConsulta() {
+    setConsultaIniciada(false)
+    setPendiente(null)
+  }
+
   function actualizarMapa() {
     if (!pendiente?.location) return
     setPunto({
@@ -161,6 +166,7 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
         editar,
         confirmarConsulta,
         updateMap,
+        volverAConsulta,
       }}
     >
       {children}

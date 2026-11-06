@@ -6,7 +6,7 @@ import { PopUpConfirmarConsulta } from "../components/PopUpConfirm"
 import AuroraBackground from "../components/AuroraBackground"
 
 export function Banner() {
-    const { pendiente, editar, confirmarConsulta } = useConsulta()
+    const { pendiente, cargando, editar, confirmarConsulta } = useConsulta()
 
     return (
         <AuroraBackground className="min-h-screen">
@@ -24,14 +24,13 @@ export function Banner() {
                 <span className="text-textColor text-[12px] uppercase">DESLIZÁ PARA CONOCER EL PROCESO  ↓</span>
 
                 {pendiente && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/40 p-4">
-                        <PopUpConfirmarConsulta
-                            actividad={pendiente.activity ?? ""}
-                            ubicacion={pendiente.address ?? ""}
-                            onEditar={editar}
-                            onConfirmar={confirmarConsulta}
-                        />
-                    </div>
+                    <PopUpConfirmarConsulta
+                        actividad={pendiente.activity ?? ""}
+                        ubicacion={pendiente.address ?? ""}
+                        cargando={cargando}
+                        onEditar={editar}
+                        onConfirmar={confirmarConsulta}
+                    />
                 )}
 
             </section>

@@ -7,7 +7,7 @@ export default function Nav() {
                 </div>
 
                 <div>
-                    <a href="#" className="text-xs font-bold text-link ">Comó funciona</a>
+                    <a href="#recorrido-tramite" className="text-xs font-bold text-[#035C80] hover:underline">Cómo funciona</a>
                 </div>
             </div>
         </nav>
