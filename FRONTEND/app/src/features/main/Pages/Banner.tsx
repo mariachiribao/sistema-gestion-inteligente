@@ -1,47 +1,50 @@
 "use client"
 
 import { FormularioConsulta2 } from "../components/ForumularioV2"
-import { useConsulta } from "../../consulta/use-consulta"
-import { PopUpConfirmarConsulta } from "../components/PopUpConfirm"
 import AuroraBackground from "../components/AuroraBackground"
+import { TadiaLogo } from "../../../components/logo/TadiaLogo"
 
 export function Banner() {
-  const { pendiente, cargando, editar, confirmarConsulta } = useConsulta()
-
   return (
     <AuroraBackground className="min-h-screen">
-      <section className="flex min-h-screen flex-col items-center justify-evenly px-4 sm:px-6 py-12 md:py-16 text-center text-white">
+      <section className="relative mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center justify-between px-4 py-8 sm:px-8 sm:py-10 md:py-12 text-center text-white">
+        {/* Encabezado superior: Logo TADiA a la izquierda y etiqueta centrada */}
+        <header className="relative flex w-full flex-col items-center gap-4 sm:gap-5 md:min-h-[4.5rem] md:flex-row md:justify-center">
+          <div className="flex w-full items-center justify-start md:absolute md:left-0 md:top-1/2 md:w-auto md:-translate-y-1/2">
+            <TadiaLogo
+              variant="light"
+              className="h-10 w-auto select-none drop-shadow-sm sm:h-12 md:h-14 lg:h-16"
+            />
+          </div>
 
-        <span className="inline-flex w-fit max-w-[90%] items-center rounded-full bg-white/10 px-3 py-1 text-[10px] sm:text-[11px] font-medium tracking-wider text-white/70 backdrop-blur-sm text-center mb-6 md:mb-8">
-          CONSULTAS SOBRE ACTIVIDADES ECONÓMICAS · CABA
-        </span>
+          <span className="inline-flex w-fit max-w-[92%] items-center rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[10px] font-medium tracking-wider text-white/80 backdrop-blur-sm sm:text-[11px]">
+            CONSULTAS SOBRE ACTIVIDADES ECONÓMICAS · CABA
+          </span>
+        </header>
 
-        <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-medium text-textColor leading-tight px-2 mb-4 md:mb-6">
-          Todo empieza con<br className="hidden sm:block" />
-          <span className="sm:hidden"> </span>lo que querés hacer.
-        </h1>
+        {/* Bloque central: Título, subtítulo y formulario */}
+        <div className="my-auto flex w-full flex-col items-center py-6 sm:py-8">
+          <h1 className="mb-4 px-2 text-4xl font-normal leading-[1.12] tracking-tight text-textColor sm:text-5xl md:mb-5 md:text-6xl lg:text-[4.25rem]">
+            Todo empieza con
+            <br />
+            lo que querés hacer.
+          </h1>
 
-        <p className="w-full max-w-2xl font-medium tracking-wide text-textColor text-sm sm:text-base md:text-[16px] leading-relaxed px-2 mb-8 md:mb-10">
-          Contanos tu actividad y dónde pensás realizarla. Te orientaremos con información territorial y sobre trámites, respaldada por fuentes oficiales.
-        </p>
+          <p className="mb-7 w-full max-w-xl px-2 text-xs leading-relaxed tracking-wide text-white/85 sm:text-sm md:mb-9 md:text-[15px]">
+            Contanos tu actividad y dónde pensás realizarla. Te orientaremos con
+            información territorial y sobre trámites, respaldada por fuentes
+            oficiales.
+          </p>
 
-        <div className="w-full max-w-lg md:max-w-xl lg:max-w-2xl px-2 mb-8 md:mb-12">
-          <FormularioConsulta2 />
+          <div className="w-full max-w-lg px-1 sm:px-2 md:max-w-xl lg:max-w-2xl">
+            <FormularioConsulta2 />
+          </div>
         </div>
 
-        <span className="text-textColor text-[10px] sm:text-[12px] uppercase tracking-wider mt-2">
+        {/* Pie del hero */}
+        <span className="pb-1 text-[10px] uppercase tracking-widest text-white/75 sm:text-[11px]">
           DESLIZÁ PARA CONOCER EL PROCESO ↓
         </span>
-
-        {pendiente && (
-          <PopUpConfirmarConsulta
-            actividad={pendiente.activity ?? ""}
-            ubicacion={pendiente.address ?? ""}
-            cargando={cargando}
-            onEditar={editar}
-            onConfirmar={confirmarConsulta}
-          />
-        )}
       </section>
     </AuroraBackground>
   )
