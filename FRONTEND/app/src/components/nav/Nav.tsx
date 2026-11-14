@@ -1,15 +1,22 @@
-export default function Nav() {
-    return (
-        <nav className="border-b-1 border-nav">
-            <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between">
-                <div>
-                    <img className="h-16 w-auto" src="/logo2.webp" alt="Logo Ciudad de Buenos aires" />
-                </div>
+import { TadiaLogo } from "../logo/TadiaLogo"
 
-                <div>
-                    <a href="#" className="text-xs font-bold text-link ">Comó funciona</a>
-                </div>
-            </div>
-        </nav>
-    );
+export default function Nav() {
+  return (
+    <nav className="border-b border-nav">
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
+        <div className="flex items-center h-full">
+          <TadiaLogo variant="dark" className="h-9 sm:h-10 w-auto" />
+        </div>
+
+        <div>
+          <a
+            href="#recorrido-tramite"
+            className="text-xs sm:text-sm font-bold text-[#035C80] hover:underline"
+          >
+            Cómo funciona
+          </a>
+        </div>
+      </div>
+    </nav>
+  )
 }
