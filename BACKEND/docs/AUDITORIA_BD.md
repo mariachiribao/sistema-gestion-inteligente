@@ -25,6 +25,15 @@ Método: lectura con el MCP de Supabase (solo `SELECT` y advisors) y revisión d
 - Única función de `public`: `rls_auto_enable()` (`SECURITY DEFINER`, `search_path=pg_catalog`, sin `EXECUTE` para `anon`). El *event trigger* `ensure_rls` habilita RLS automáticamente en tablas nuevas.
 - `DATABASE_URL` usa el pooler en **modo sesión (puerto 5432)**: compatible con psycopg y sentencias preparadas.
 
+### Estado de las acciones (actualizado)
+| # | Estado | Detalle |
+|---|---|---|
+| 1 | ✅ Resuelto 17/11/2026 | Baseline + `migration repair` (§4). |
+| 2 | ✅ Resuelto 17/11/2026 | Migración `20261118100000_security_hardening` aplicada en producción tras backup (`F:\SGI_backups\2026-11-18-hardening\`). Verificado por MCP: 0 privilegios de `anon`/`authenticated` en `public`, 0 default privileges de `postgres` hacia ellos, RLS 27/27, conteos sin cambios. Security Advisor: solo el INFO esperado `rls_enabled_no_policy`. **Pendiente manual:** quitar `public` de *API → Exposed schemas* en el panel. |
+| 4 | ✅ Parcial | Índices creados: `ix_query_evidence_document_chunk`, `ix_query_runs_activity`, `ix_document_chunks_embedding_model`. El resto de FKs sin índice son tablas chicas; no se indexan. |
+| 7 | ✅ Revisado | El alias con `source_version_id` NULL es "Cafetería" → 1.5 (provisional), definido por el equipo: **no** proviene de una fuente oficial, por lo que NULL es correcto. Documentado con `COMMENT ON TABLE activity_aliases`. |
+| 8 | ✅ Explicado | Una consulta `resolved` se guarda como `completed` (`app/repositories/queries.py:258`); se verificó en local. En producción ninguna llegó a `resolved`. |
+
 ## 2. Conteos y tamaños (producción, 17/11/2026)
 
 | Tabla | Filas | Tamaño total |

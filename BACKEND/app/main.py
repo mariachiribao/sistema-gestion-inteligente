@@ -7,31 +7,30 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from app.api.routes import router
 from app.core.config import settings
 from app.core.database import async_pool, close_pool, open_pool
 from app.core.logging import configure_logging
-from app.integrations.ollama import OllamaClient
+from app.core.rate_limit import SlidingWindowRateLimiter
+from app.integrations.ai.factory import build_providers
 from app.integrations.usig import USIGClient
-from app.services.geocoding import GeocodingService
-from app.services.query import QueryService
 from app.repositories.activity import ActivityRepository
 from app.repositories.activity_tramite_mappings import ActivityTramiteMappingRepository
-from app.repositories.sources import SourceRepository
 from app.repositories.queries import QueryRepository
-from app.services.procedures import ProcedureService
-from app.services.input_interpreter import InputInterpreterService
-from app.services.territory_flow import TerritoryFlowService
+from app.repositories.sources import SourceRepository
 from app.repositories.territory import TerritoryRepository
 from app.repositories.urban_uses import UrbanUseRuleRepository
+from app.services.geocoding import GeocodingService
+from app.services.input_interpreter import InputInterpreterService
+from app.services.procedures import ProcedureService
 from app.services.territory import TerritoryService
+from app.services.territory_flow import TerritoryFlowService
 from app.services.urban_evaluation import UrbanEvaluationService
 
 logger = logging.getLogger(__name__)
@@ -42,7 +41,7 @@ async def lifespan(app: FastAPI):
     configure_logging(settings.log_level)
 
     usig: USIGClient | None = None
-    ollama: OllamaClient | None = None
+    ai_clients: list = []
 
     try:
         # Database
@@ -59,20 +58,14 @@ async def lifespan(app: FastAPI):
             max_concurrency=settings.usig_max_concurrency,
         )
 
-        ollama = OllamaClient(
-            settings.ollama_base_url,
-            settings.ollama_chat_model,
-            settings.ollama_embed_model,
-            chat_timeout=settings.ollama_chat_timeout_seconds,
-            embed_timeout=settings.ollama_embed_timeout_seconds,
-            max_retries=settings.ollama_max_retries,
-            chat_max_concurrency=settings.ollama_chat_max_concurrency,
-            embed_max_concurrency=settings.ollama_embed_max_concurrency,
-        )
+        # IA (opcional): sin proveedor configurado, el flujo determinista sigue igual.
+        llm, embeddings = build_providers(settings)
+        ai_clients = list({id(c): c for c in (llm, embeddings) if c is not None}.values())
+        app.state.llm = llm
+        app.state.embeddings = embeddings
 
         # Application services
         app.state.usig = usig
-        app.state.ollama = ollama
 
         app.state.geocoding_service = GeocodingService(
             usig,
@@ -109,23 +102,16 @@ async def lifespan(app: FastAPI):
             procedures=ProcedureService(),
             sources=source_repository,
             queries=QueryRepository(),
-            input_interpreter=InputInterpreterService(ollama),
-            input_interpreter_enabled=settings.ai_input_interpreter_enabled,
+            input_interpreter=InputInterpreterService(llm, model=settings.gemini_extract_model),
+            input_interpreter_enabled=settings.ai_input_interpreter_enabled and llm is not None,
             input_interpreter_timeout_seconds=settings.ai_input_interpreter_timeout_seconds,
-        )
-
-        app.state.query_service = QueryService(
-            app.state.geocoding_service,
-            ollama,
-            territory_service,
-            urban_evaluation_service,
         )
 
         yield
 
     finally:
-        if ollama is not None:
-            await ollama.close()
+        for client in ai_clients:
+            await client.close()
 
         if usig is not None:
             await usig.close()
@@ -186,6 +172,9 @@ async def handle_http_exception(request: Request, exc: StarletteHTTPException) -
         "UPSTREAM_ERROR": "Un servicio externo no pudo completar la operación.",
         "SERVICE_UNAVAILABLE": "El servicio no está disponible temporalmente.",
         "DATABASE_SCHEMA_INCOMPATIBLE": "La base de datos no tiene el esquema requerido.",
+        "DATABASE_CORE_SCHEMA_INCOMPATIBLE": "La base de datos no tiene el esquema requerido.",
+        "ENDPOINT_RETIRED": "Este endpoint fue retirado; consultá el endpoint que lo reemplaza.",
+        "PARCEL_NOT_FOUND": "No se encontró la parcela solicitada.",
     }.get(code, "No pudimos completar la solicitud.")
     return JSONResponse(status_code=exc.status_code, content=_error_payload(request, code, message, details))
 
@@ -225,6 +214,16 @@ async def handle_unexpected_exception(request: Request, exc: Exception) -> JSONR
     )
 
 
+rate_limiter = SlidingWindowRateLimiter(
+    limits_per_minute={
+        "territory": settings.rate_limit_territory_per_minute,
+        "assistant": settings.rate_limit_assistant_per_minute,
+    },
+    default_per_minute=settings.rate_limit_default_per_minute,
+    trusted_proxy_hops=settings.trusted_proxy_hops,
+)
+app.state.rate_limiter = rate_limiter
+
 allowed_hosts = settings.allowed_host_list()
 
 if allowed_hosts:
@@ -238,21 +237,6 @@ app.add_middleware(
     minimum_size=1000,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origin_list(),
-    allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=[
-        "Authorization",
-        "Content-Type",
-        "X-Request-ID",
-    ],
-    expose_headers=[
-        "X-Request-ID",
-        "X-Process-Time-ms",
-    ],
-)
 
 
 @app.middleware("http")
@@ -275,6 +259,27 @@ async def security_and_request_context(
         )
 
     request.state.request_id = request_id
+
+    limiter = getattr(request.app.state, "rate_limiter", None)
+    if settings.rate_limit_enabled and limiter is not None:
+        decision = limiter.check(request)
+        if decision is not None and not decision.allowed:
+            logger.warning(
+                "rate_limited path=%s request_id=%s", request.url.path, request_id
+            )
+            return JSONResponse(
+                status_code=429,
+                content=_error_payload(
+                    request,
+                    "RATE_LIMITED",
+                    "Demasiadas solicitudes. Esperá unos segundos y reintentá.",
+                    {"retry_after_seconds": decision.retry_after_seconds, "limit_per_minute": decision.limit},
+                ),
+                headers={
+                    "Retry-After": str(decision.retry_after_seconds),
+                    "X-Request-ID": str(request_id),
+                },
+            )
 
     start = time.perf_counter()
 
@@ -304,6 +309,25 @@ async def security_and_request_context(
     )
 
     return response
+
+
+# CORS se registra al final para quedar como capa más externa: así también
+# las respuestas generadas por el middleware anterior (p. ej. 429) llevan sus headers.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Request-ID",
+    ],
+    expose_headers=[
+        "X-Request-ID",
+        "X-Process-Time-ms",
+    ],
+)
 
 
 app.include_router(router)

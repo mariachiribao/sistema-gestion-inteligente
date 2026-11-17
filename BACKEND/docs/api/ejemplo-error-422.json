@@ -1,0 +1,20 @@
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Hay campos faltantes o inválidos en la solicitud.",
+    "request_id": "e79886f4-f00f-4929-beb4-567941eb9824",
+    "details": {
+      "fields": [
+        {
+          "location": [
+            "body",
+            "surface_m2"
+          ],
+          "type": "greater_than",
+          "message": "Input should be greater than 0",
+          "hint": "Revisá el tipo, formato y restricciones del campo indicado."
+        }
+      ]
+    }
+  }
+}

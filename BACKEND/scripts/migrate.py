@@ -1,10 +1,10 @@
 """Inspecciona migraciones locales sin aplicar SQL ni modificar la base.
 
-El baseline 20261008100000_schema_mvp_final.sql contiene DROP TABLE ... CASCADE.
-La alineación del historial remoto debe verificarse mediante Supabase CLI antes
-
-de cualquier push. Este script existe intencionalmente como preflight local,
-no como migrador SQL propio.
+Desde el 17/11/2026 el historial parte de `*_baseline_production.sql` (ver
+docs/AUDITORIA_BD.md §4); las migraciones previas están en
+supabase/migrations_archive/ y no deben aplicarse. La alineación con el
+historial remoto se verifica con la CLI de Supabase antes de cualquier push.
+Este script es un preflight local, no un migrador SQL propio.
 """
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS = ROOT / "supabase" / "migrations"
 VERSION_RE = re.compile(r"^(\d{12,14})_.*\.sql$")
+# Sentencias reales al inicio de línea (no GRANT ... TRUNCATE ni comentarios).
+DESTRUCTIVE_RE = re.compile(r"^\s*(DROP\s+TABLE|TRUNCATE)\b", re.IGNORECASE | re.MULTILINE)
 
 
 def main() -> int:
@@ -42,7 +44,7 @@ def main() -> int:
                 return 1
             versions.add(version)
         sql = path.read_text(encoding="utf-8", errors="replace")
-        if re.search(r"\bDROP\s+TABLE\b|\bTRUNCATE\b", sql, re.IGNORECASE):
+        if DESTRUCTIVE_RE.search(sql):
             destructive.append(path.name)
         print(f"  {'DESTRUCTIVA' if path.name in destructive else 'revisada'}  {path.name}")
 

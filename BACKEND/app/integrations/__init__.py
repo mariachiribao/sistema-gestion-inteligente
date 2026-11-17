@@ -1,1 +1,1 @@
-"""Adaptadores para servicios externos utilizados por el backend, como USIG y Ollama."""
+"""Adaptadores para servicios externos: USIG y proveedores de IA."""

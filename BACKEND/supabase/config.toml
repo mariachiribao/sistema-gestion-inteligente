@@ -67,7 +67,7 @@ schema_paths = []
 [db.seed]
 # If enabled, seeds the database after migrations during a db reset.
 # Desactivado: los datos de referencia vienen del volcado de producción
-# (ver docs/config_entorno/LOCAL_SETUP.md). seeds/ queda como registro histórico.
+# (ver docs/OPERACION.md §3.2). El seed piloto anterior está en migrations_archive/seeds/.
 enabled = false
 # Specifies an ordered list of seed files to load during db reset.
 # Supports glob patterns relative to supabase directory: "./seeds/*.sql"

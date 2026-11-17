@@ -5,7 +5,6 @@ from typing import Any
 
 from app.core.database import connection
 
-
 _REQUIRED_COLUMNS = {
     "activity_id", "source_version_id", "activity_code_snapshot",
     "catalog_activity_name_snapshot", "annex_ii_activity_name_verified",

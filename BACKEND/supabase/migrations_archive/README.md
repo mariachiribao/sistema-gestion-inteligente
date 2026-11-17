@@ -13,6 +13,11 @@ El historial de producción (`supabase_migrations.schema_migrations`) y el del r
   Se trajeron con `npx supabase migration fetch` y se guardan aquí.
 - El repo tenía 9 migraciones que nunca se registraron en producción, aunque su esquema sí estaba aplicado (se ejecutaron a mano).
 
+Estructura:
+- `remote/`: las 8 migraciones registradas en producción, tal como se ejecutaron (`migration fetch`).
+- `repo/`: las 13 migraciones que había en el repositorio.
+- `seeds/`: seed del trámite piloto (13/10/2026); sus datos ya están en producción.
+
 El estado real de producción quedó capturado en una única migración de baseline,
 `supabase/migrations/*_baseline_production.sql`, generada con `npx supabase db dump --linked` y validada en local con `npx supabase db diff --linked`.
 El historial remoto se alineó con `npx supabase migration repair` (ver `docs/AUDITORIA_BD.md`, §4).

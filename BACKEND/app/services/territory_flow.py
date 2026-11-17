@@ -10,8 +10,8 @@ from typing import Any
 
 from app.repositories.activity import ActivityRepository
 from app.repositories.activity_tramite_mappings import ActivityTramiteMappingRepository
-from app.repositories.sources import SourceRepository
 from app.repositories.queries import QueryRepository
+from app.repositories.sources import SourceRepository
 from app.services.geocoding import GeocodingService
 from app.services.initial_query import build_request_context, extract_address
 from app.services.input_interpreter import InputInterpreterError, InputInterpreterService

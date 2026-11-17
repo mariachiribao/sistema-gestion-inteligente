@@ -3,9 +3,12 @@
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app import __version__
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -22,8 +25,6 @@ def _env_files() -> tuple[Path, ...]:
 class Settings(BaseSettings):
     project_name: str = "Sistema de Gestión Inteligente"
     app_env: str = "local"
-    app_name: str = "gestion-inteligente-api"
-    app_version: str = "0.3.7"
     log_level: str = "INFO"
 
     # Database
@@ -42,35 +43,65 @@ class Settings(BaseSettings):
     usig_cache_ttl_hours: int = 24
     usig_partial_cache_ttl_hours: int = 1
 
-    # Ollama
-    ollama_base_url: str = "http://127.0.0.1:11434"
-    ollama_chat_model: str = "qwen3:8b"
-    ollama_embed_model: str = "bge-m3"
-    ollama_chat_timeout_seconds: float = 120.0
-    # La extracción inicial debe fallar rápido para conservar el flujo determinístico.
-    ai_input_interpreter_timeout_seconds: float = 12.0
-    ollama_embed_timeout_seconds: float = 120.0
-    ollama_max_retries: int = 2
-    ollama_chat_max_concurrency: int = 2
-    ollama_embed_max_concurrency: int = 2
+    # --- IA -------------------------------------------------------------------
+    # La IA nunca es fuente de verdad: interpreta la entrada y redacta respuestas
+    # sobre datos deterministas y fragmentos recuperados. Sin proveedor
+    # configurado, el flujo determinista sigue funcionando.
+    ai_provider: Literal["gemini", "none"] = "none"
+    gemini_api_key: SecretStr | None = None
+    # Por defecto flash-lite: en el plan gratuito, 3.8-flash tardó ~26 s por respuesta
+    # (y devolvió 504) en las pruebas del 17/11/2026. Ver docs/OPERACION.md §5.1.
+    gemini_chat_model: str = "gemini-3.5-flash-lite"     # respuestas del asistente (RAG)
+    gemini_extract_model: str = "gemini-3.5-flash-lite"  # extracción actividad/dirección/m²
+    # Cadena de alternativos (separados por coma) si el de chat falla, excede
+    # AI_CHAT_TIMEOUT_SECONDS o agota su cuota. Vacío = sin alternativos.
+    gemini_chat_fallback_models: str = ""
+    # gemini-3.8-flash no admite "minimal"; flash-lite sí (ver docs de thinking).
+    gemini_chat_thinking_level: Literal["minimal", "low", "medium", "high"] = "low"
+    gemini_extract_thinking_level: Literal["minimal", "low", "medium", "high"] = "minimal"
+    ai_timeout_seconds: float = 30.0
+    ai_chat_timeout_seconds: float = 20.0
+    ai_max_retries: int = 2
+    ai_chat_max_concurrency: int = 2
+    ai_embed_max_concurrency: int = 2
+    ai_chat_max_output_tokens: int = 2048
 
-    # Embeddings
-    embedding_dimension: int = 1024
-
-    # RAG
-    rag_enabled: bool = False
-    # Dos etapas de IA independientes; ambas desactivadas por defecto.
+    # Extracción inicial con IA (opcional): debe fallar rápido y caer al modo determinista.
     ai_input_interpreter_enabled: bool = False
-    ai_explanation_enabled: bool = False
+    ai_input_interpreter_timeout_seconds: float = 12.0
+
+    # --- Embeddings -------------------------------------------------------------
+    embedding_provider: Literal["gemini", "none"] = "none"
+    embedding_model: str = "gemini-embedding-2"
+    # Debe coincidir con la columna document_chunks.embedding halfvec(N).
+    embedding_dimension: int = 1024
+    # gemini-embedding-2 no usa task_type: la tarea va en el texto
+    # ("task: <tarea> | query: ..."). Valores documentados para recuperación:
+    # "search result" o "question answering".
+    embedding_query_task: Literal["search result", "question answering"] = "search result"
+    embedding_batch_size: int = 16
+    # Pausa mínima entre llamadas de embeddings (control de ritmo en la ingesta).
+    embedding_min_interval_seconds: float = 0.0
+
+    # --- RAG / asistente ----------------------------------------------------------
+    rag_enabled: bool = False
     rag_top_k: int = 8
     rag_candidate_multiplier: int = 4
-    rag_vector_weight: float = 0.75
-    rag_lexical_weight: float = 0.25
+    rag_rrf_k: int = 50
+    # Umbral sobre el puntaje RRF del mejor fragmento; por debajo → no_evidence (sin LLM).
+    rag_min_score: float = 0.02
     rag_max_chunk_chars: int = 2500
-    rag_max_context_chars: int = 10000
+    rag_max_context_chars: int = 12000
+    assistant_max_question_chars: int = 1000
+    assistant_max_history: int = 10
 
-    # Request limits
-    max_request_chars: int = 4000
+    # Rate limiting (en memoria, por proceso; ver app/core/rate_limit.py)
+    rate_limit_enabled: bool = True
+    rate_limit_default_per_minute: int = 120
+    rate_limit_territory_per_minute: int = 30
+    rate_limit_assistant_per_minute: int = 10
+    # Cantidad de proxies confiables delante de la API (0 = usar la IP de la conexión).
+    trusted_proxy_hops: int = 0
 
     # Territory
     territory_land_use_limit: int = 20
@@ -82,10 +113,6 @@ class Settings(BaseSettings):
     # al mismo fichero montado. El servicio no cachea geometría sin esa procedencia explícita.
     parcel_geometry_source_version_id: int | None = None
     parcel_geometry_cache_on_resolve: bool = True
-
-    # Query concurrency
-    query_max_concurrency: int = 4
-    query_queue_timeout_seconds: float = 2.0
 
     # HTTP / security
     cors_origins: str = (
@@ -110,16 +137,22 @@ class Settings(BaseSettings):
         "db_min_size",
         "db_max_size",
         "usig_max_concurrency",
-        "ollama_chat_max_concurrency",
-        "ollama_embed_max_concurrency",
+        "ai_chat_max_concurrency",
+        "ai_embed_max_concurrency",
+        "ai_chat_max_output_tokens",
         "embedding_dimension",
+        "embedding_batch_size",
+        "rag_rrf_k",
+        "assistant_max_question_chars",
+        "assistant_max_history",
         "rag_top_k",
         "rag_candidate_multiplier",
         "rag_max_chunk_chars",
         "rag_max_context_chars",
-        "max_request_chars",
         "territory_land_use_limit",
-        "query_max_concurrency",
+        "rate_limit_default_per_minute",
+        "rate_limit_territory_per_minute",
+        "rate_limit_assistant_per_minute",
     )
     @classmethod
     def validate_positive_ints(cls, value: int) -> int:
@@ -130,10 +163,9 @@ class Settings(BaseSettings):
     @field_validator(
         "db_timeout_seconds",
         "usig_timeout_seconds",
-        "ollama_chat_timeout_seconds",
+        "ai_timeout_seconds",
+        "ai_chat_timeout_seconds",
         "ai_input_interpreter_timeout_seconds",
-        "ollama_embed_timeout_seconds",
-        "query_queue_timeout_seconds",
     )
     @classmethod
     def validate_positive_floats(cls, value: float) -> float:
@@ -143,25 +175,39 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_cross_field_constraints(self) -> "Settings":
+        if self.trusted_proxy_hops < 0:
+            raise ValueError("trusted_proxy_hops no puede ser negativo")
+
         if self.db_max_size < self.db_min_size:
             raise ValueError(
                 "db_max_size debe ser >= db_min_size"
             )
 
-        if self.rag_vector_weight < 0 or self.rag_lexical_weight < 0:
-            raise ValueError(
-                "Los pesos de RAG no pueden ser negativos."
-            )
+        if self.ai_max_retries < 0:
+            raise ValueError("ai_max_retries no puede ser negativo")
 
-        if (
-            self.rag_vector_weight == 0
-            and self.rag_lexical_weight == 0
-        ):
-            raise ValueError(
-                "Al menos un peso de RAG debe ser mayor que 0."
-            )
+        if not 128 <= self.embedding_dimension <= 3072:
+            raise ValueError("embedding_dimension debe estar entre 128 y 3072")
+
+        if self.rag_min_score < 0:
+            raise ValueError("rag_min_score no puede ser negativo")
 
         return self
+
+    def gemini_chat_fallback_list(self) -> list[str]:
+        return [m.strip() for m in self.gemini_chat_fallback_models.split(",") if m.strip()]
+
+    def gemini_key(self) -> str | None:
+        """Valor de la API key (o None). No loguear ni serializar el resultado."""
+        if self.gemini_api_key is None:
+            return None
+        value = self.gemini_api_key.get_secret_value().strip()
+        return value or None
+
+    @property
+    def app_version(self) -> str:
+        """Versión de la aplicación (app/__init__.py); APP_VERSION en el entorno se ignora."""
+        return __version__
 
     def cors_origin_list(self) -> list[str]:
         return [

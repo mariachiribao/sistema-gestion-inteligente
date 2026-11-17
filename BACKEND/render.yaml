@@ -9,21 +9,36 @@ services:
     envVars:
       - key: APP_ENV
         value: production
-      - key: APP_VERSION
-        value: 0.3.5
       - key: LOG_LEVEL
         value: INFO
       - key: DOCS_ENABLED
         value: "false"
-      - key: RAG_ENABLED
-        value: "false"
-      # Render no aloja Ollama en localhost; mantener desactivado salvo configurar
-      # una instancia privada autorizada en OLLAMA_BASE_URL.
+      # IA: Google Gemini. GEMINI_API_KEY se carga en el Dashboard (nunca en Git).
+      # RAG_ENABLED=true solo después de ingerir y verificar el corpus embebido.
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_CHAT_MODEL
+        value: gemini-3.5-flash-lite
+      # Cadena opcional de alternativos (coma). Vacía por defecto.
+      - key: GEMINI_CHAT_FALLBACK_MODELS
+        value: ""
+      - key: GEMINI_EXTRACT_MODEL
+        value: gemini-3.5-flash-lite
+      - key: AI_CHAT_TIMEOUT_SECONDS
+        value: "20"
       - key: AI_INPUT_INTERPRETER_ENABLED
         value: "false"
       - key: AI_INPUT_INTERPRETER_TIMEOUT_SECONDS
         value: "12"
-      - key: AI_EXPLANATION_ENABLED
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: EMBEDDING_DIMENSION
+        value: "1024"
+      - key: RAG_ENABLED
         value: "false"
       - key: DATABASE_URL
         sync: false
@@ -45,3 +60,15 @@ services:
       # Replace/add only the real deployed frontend origin before team integration.
       - key: CORS_ORIGINS
         value: "http://localhost:5173,http://localhost:3000"
+      # Rate limiting en memoria (una instancia). Render agrega la IP del cliente
+      # al final de X-Forwarded-For: 1 salto confiable. Verificar tras el deploy.
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_DEFAULT_PER_MINUTE
+        value: "120"
+      - key: RATE_LIMIT_TERRITORY_PER_MINUTE
+        value: "30"
+      - key: RATE_LIMIT_ASSISTANT_PER_MINUTE
+        value: "10"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"

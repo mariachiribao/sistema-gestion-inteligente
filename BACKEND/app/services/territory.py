@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from app.api.query_context import GeocodingResult
 from app.repositories.territory import TerritoryRepository
+from app.services.geocoding_result import GeocodingResult
 from app.services.parcel_geometry import ParcelGeometryProvider, ParcelGeometrySourceError
 
 logger = logging.getLogger(__name__)

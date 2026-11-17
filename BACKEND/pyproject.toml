@@ -1,0 +1,23 @@
+# Configuración de herramientas del backend (no es un paquete instalable).
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = ["supabase", "node_modules", "migrations_archive"]
+
+[tool.ruff.lint]
+# Errores reales e imports; sin reglas de estilo opinables.
+select = ["E4", "E7", "E9", "F", "I", "B"]
+# B008: FastAPI usa llamadas en defaults (Query(...)) por diseño.
+ignore = ["B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "scripts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -m 'not integration'"
+markers = [
+    "integration: requiere Supabase local (SGI_ENV_FILE=.env.local); se corre con `pytest -m integration`",
+]
+filterwarnings = ["ignore::DeprecationWarning:starlette.*"]

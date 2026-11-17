@@ -6,10 +6,10 @@ import re
 import unicodedata
 from typing import Any
 
-from app.api.query_context import GeocodingResult, omit_empty_values
 from app.core.config import settings
 from app.core.smp import normalize_smp
 from app.integrations.usig import USIGClient, USIGClientError
+from app.services.geocoding_result import GeocodingResult, omit_empty_values
 
 logger = logging.getLogger(__name__)
 

@@ -1,0 +1,521 @@
+{
+  "contract_version": "1.2",
+  "request_id": "1964edf3-54ae-440e-be79-635fbbc56453",
+  "generated_at": "2026-11-17T23:22:45.889576+00:00",
+  "query": {
+    "text_input": null,
+    "activity_input": "Alimentación en general y gastronomía",
+    "activity_code_input": "1.5",
+    "address_input": "Corrientes 2500",
+    "address_extracted": null,
+    "address_extraction_method": "explicit_input",
+    "address_candidate_evidence": null,
+    "input_interpretation": {
+      "status": "skipped",
+      "activity_mentions": [],
+      "address_candidate": null,
+      "parameter_fields_applied": [],
+      "rejected_candidate_count": 0
+    },
+    "address_used": "Corrientes 2500",
+    "parameters": {
+      "surface_m2": 80.0,
+      "street_width_m": null,
+      "frontage_m": null,
+      "include_geometry": false,
+      "extracted_by_ai": []
+    }
+  },
+  "execution": {
+    "mode": "deterministic",
+    "ai_used": false,
+    "ai_stages": {
+      "input_interpreter": {
+        "enabled": true,
+        "status": "skipped",
+        "used": false,
+        "called": false,
+        "candidate_count": 0,
+        "fallback": "deterministic"
+      },
+      "explanation_generator": {
+        "enabled": false,
+        "status": "disabled",
+        "used": false,
+        "called": false
+      }
+    }
+  },
+  "activity": {
+    "id": 10,
+    "code": "1.5",
+    "name": "Alimentación en general y gastronomía",
+    "category": "Comercial",
+    "mapping_status": "official",
+    "source_version_id": 15,
+    "alias_source_version_id": null,
+    "matched_alias": "Alimentación en general y gastronomía",
+    "match_kind": "code",
+    "resolution_method": "catalog_code",
+    "user_confirmed": true,
+    "confirmation_required": false,
+    "confirmation_status": "confirmed_by_explicit_selection"
+  },
+  "location": {
+    "address_input": "Corrientes 2500",
+    "address_normalized": "CORRIENTES AV. 2500",
+    "latitude": -34.604792,
+    "longitude": -58.401981,
+    "crs": "EPSG:4326",
+    "smp": "009-028-010B",
+    "street_code": 3174,
+    "height": 2500,
+    "from_cache": true,
+    "usig_map_url": "https://mapa.usig.buenosaires.gob.ar/?lat=-34.6047920&lng=-58.4019810",
+    "source_version_id": 3,
+    "warnings": []
+  },
+  "territory": {
+    "parcel": {
+      "id": 164724,
+      "smp": "009-028-010B",
+      "partida_ma": 206715,
+      "geometry": null,
+      "source_version_id": 2,
+      "geometry_source_version_id": null,
+      "geometry_status": "source_not_configured",
+      "geometry_cached": false,
+      "match_method": "smp_exact",
+      "match_distance_m": null,
+      "confirmation_required": false
+    },
+    "administrative": {
+      "barrio": {
+        "id": 8,
+        "name": "Balvanera"
+      },
+      "comuna": {
+        "id": 3,
+        "name": "Comuna 3"
+      }
+    },
+    "urbanism": {
+      "status": "available",
+      "mixturas": [
+        4
+      ],
+      "special_districts": [],
+      "indicators": {
+        "catalogado": 0,
+        "rh": false,
+        "ensanche": false,
+        "apertura": false,
+        "lep": false,
+        "ci_digital": false,
+        "anac": false
+      },
+      "source_version_id": 1,
+      "rule_id": 12351
+    },
+    "land_use": [],
+    "useful_data": {
+      "barrio": "Balvanera",
+      "comuna": "Comuna 3",
+      "comisaria": "7",
+      "distrito_escolar": "Distrito Escolar   I",
+      "region_sanitaria": "I (Este)",
+      "area_hospitalaria": "HTAL. DR. J.M. RAMOS MEJÍA",
+      "comisaria_vecinal": "3C",
+      "seccion_catastral": "09"
+    },
+    "adjacent_streets": [
+      {
+        "Codigo": "12065",
+        "Nombre": "LARREA"
+      },
+      {
+        "Codigo": "1147",
+        "Nombre": "AZCUENAGA"
+      }
+    ],
+    "resolution_status": "resolved",
+    "candidate_parcels": []
+  },
+  "compatibility": {
+    "status": "compatible",
+    "activity": {
+      "id": 10,
+      "code": "1.5",
+      "name": "Alimentación en general y gastronomía",
+      "category": "Comercial",
+      "mapping_status": "official",
+      "source_version_id": 15,
+      "alias_source_version_id": null,
+      "matched_alias": "Alimentación en general y gastronomía",
+      "match_kind": "code"
+    },
+    "mixturas": [
+      4
+    ],
+    "selected_mixtura": 4,
+    "notes": [
+      "No incluye música y canto, espectáculos en vivo, etc. Ver art. 3.6.1.1"
+    ],
+    "evaluations": [
+      {
+        "mixtura": 4,
+        "activity_use_rule_id": 40,
+        "raw_value": "SI",
+        "source_version_id": 15,
+        "status": "compatible",
+        "status_rank": 3,
+        "notes": [
+          "No incluye música y canto, espectáculos en vivo, etc. Ver art. 3.6.1.1"
+        ]
+      }
+    ],
+    "special_districts": [],
+    "inputs": {
+      "surface_m2": 80.0,
+      "street_width_m": null,
+      "frontage_m": null
+    },
+    "basis": {
+      "rule": "Cuadro de Usos del Suelo N.º 3.3",
+      "source_version_id": 1,
+      "urban_parcel_rule_id": 12351
+    },
+    "activity_confirmation_required": false,
+    "activity_mapping_provisional": false
+  },
+  "procedure_type_mapping": {
+    "mapping_id": 10,
+    "activity_code": "1.5",
+    "catalog_activity_name": "Alimentación en general y gastronomía",
+    "annex_ii_activity_name": null,
+    "procedure_type_code": "DDRR_CP",
+    "procedure_type_label": "Declaración Responsable Con Plano",
+    "possible_procedure_types": [],
+    "status": "confirmed",
+    "method": "exact_code_or_merged_table_cell",
+    "annex_ii_page": 1,
+    "observations": null,
+    "source_annex_id": "IF-2025-11263620-GCABA-DGHP",
+    "source_version_id": 16,
+    "source_version": "2025-03-14",
+    "source_status": "active",
+    "published_at": "2025-03-14",
+    "effective_from": null,
+    "warnings": []
+  },
+  "procedures": {
+    "status": "available",
+    "classification_is_not_a_procedure_record": true,
+    "detail_status": "available",
+    "items": [
+      {
+        "activity_procedure_id": null,
+        "id": 1,
+        "code": "habilitacion_actividad_economica",
+        "name": "Autorización de actividad económica (trámite general)",
+        "description": "Solicitud online ante GCBA/AGC. Requiere evaluación técnica profesional; la documentación puede variar por actividad y condiciones del local.",
+        "priority": 100,
+        "source_version_id": 16,
+        "procedure_source_version_id": 5,
+        "requisitos": [
+          {
+            "code": "MIBA_N3",
+            "title": "Usuario miBA nivel 3",
+            "description": "Contar con usuario y clave miBA nivel 3.",
+            "conditional": false,
+            "conditions": {},
+            "source_version_id": 5
+          },
+          {
+            "code": "FORM_UNIDAD_USO",
+            "title": "Formulario de conformación de la unidad de uso",
+            "description": "Declaración jurada que informa la actividad comercial.",
+            "conditional": false,
+            "conditions": {},
+            "source_version_id": 5
+          },
+          {
+            "code": "ANEXO_TECNICO",
+            "title": "Anexo Técnico profesional",
+            "description": "Firmado por profesional responsable; incluye encomienda, datos profesionales, información de unidad de uso, mixtura o área especial, croquis y declaración jurada de verificación.",
+            "conditional": false,
+            "conditions": {},
+            "source_version_id": 5
+          },
+          {
+            "code": "CAA",
+            "title": "Certificado de Aptitud Ambiental",
+            "description": "Solicitar el certificado correspondiente ante la autoridad ambiental.",
+            "conditional": false,
+            "conditions": {},
+            "source_version_id": 5
+          },
+          {
+            "code": "CERT_SOBRECARGA",
+            "title": "Certificado de sobrecarga",
+            "description": "Se presenta cuando corresponda.",
+            "conditional": true,
+            "conditions": {
+              "trigger": "cuando_corresponda"
+            },
+            "source_version_id": 5
+          },
+          {
+            "code": "PLANO_USO",
+            "title": "Plano de Uso de Actividad Económica",
+            "description": "Presentación condicional.",
+            "conditional": true,
+            "conditions": {
+              "trigger": "cuando_corresponda"
+            },
+            "source_version_id": 5
+          },
+          {
+            "code": "AUTORIZACION_EMPLAZAMIENTO",
+            "title": "Autorización de Emplazamiento",
+            "description": "Presentación condicional.",
+            "conditional": true,
+            "conditions": {
+              "trigger": "cuando_corresponda"
+            },
+            "source_version_id": 5
+          },
+          {
+            "code": "DOC_RUBRO_ESPECIFICO",
+            "title": "Documentación específica del rubro",
+            "description": "La normativa aplicable a la actividad puede exigir documentación adicional.",
+            "conditional": true,
+            "conditions": {
+              "trigger": "actividad_especifica"
+            },
+            "source_version_id": 5
+          }
+        ],
+        "documentos": [
+          {
+            "code": "FORM_UNIDAD_USO",
+            "title": "Formulario de conformación de la unidad de uso",
+            "description": "Declaración jurada de la actividad.",
+            "conditional": false,
+            "conditions": {},
+            "source_version_id": 5
+          },
+          {
+            "code": "ANEXO_TECNICO",
+            "title": "Anexo Técnico firmado",
+            "description": "Incluye encomienda profesional, croquis, información de unidad de uso y verificación.",
+            "conditional": false,
+            "conditions": {},
+            "source_version_id": 5
+          },
+          {
+            "code": "CERT_SOBRECARGA",
+            "title": "Certificado de sobrecarga",
+            "description": "Solo cuando corresponda.",
+            "conditional": true,
+            "conditions": {
+              "trigger": "cuando_corresponda"
+            },
+            "source_version_id": 5
+          },
+          {
+            "code": "PLANO_USO",
+            "title": "Plano de Uso de Actividad Económica",
+            "description": "Solo cuando corresponda.",
+            "conditional": true,
+            "conditions": {
+              "trigger": "cuando_corresponda"
+            },
+            "source_version_id": 5
+          },
+          {
+            "code": "AUTORIZACION_EMPLAZAMIENTO",
+            "title": "Autorización de Emplazamiento",
+            "description": "Solo cuando corresponda.",
+            "conditional": true,
+            "conditions": {
+              "trigger": "cuando_corresponda"
+            },
+            "source_version_id": 5
+          },
+          {
+            "code": "DOC_RUBRO_ESPECIFICO",
+            "title": "Documentación particular del rubro",
+            "description": "La autoridad puede requerir documentación adicional.",
+            "conditional": true,
+            "conditions": {
+              "trigger": "actividad_especifica"
+            },
+            "source_version_id": 5
+          }
+        ],
+        "pasos": [
+          {
+            "order": 1,
+            "title": "Iniciar solicitud",
+            "description": "Ingresar a la plataforma SSIT de AGC con usuario miBA y seleccionar “Nueva Autorización de Actividad Económica”.",
+            "source_version_id": 5
+          },
+          {
+            "order": 2,
+            "title": "Identificar titular o firmante",
+            "description": "Ingresar CUIT de la persona solicitante o firmante, física o jurídica.",
+            "source_version_id": 5
+          },
+          {
+            "order": 3,
+            "title": "Declarar ubicación",
+            "description": "Informar dirección, tipo de ubicación, partida o matriz, datos catastrales, ubicación especial y contacto.",
+            "source_version_id": 5
+          },
+          {
+            "order": 4,
+            "title": "Guardar solicitud",
+            "description": "Se genera Número de Trámite y Código de Seguridad, necesarios para el Anexo Técnico.",
+            "source_version_id": 5
+          },
+          {
+            "order": 5,
+            "title": "Solicitar Certificado de Aptitud Ambiental",
+            "description": "Tramitar el CAA en el servicio indicado por GCBA.",
+            "source_version_id": 5
+          },
+          {
+            "order": 6,
+            "title": "Presentar documentación y esperar evaluación",
+            "description": "La Dirección General de Habilitaciones y Permisos evalúa y puede librar al uso, aprobar, observar o rechazar.",
+            "source_version_id": 5
+          }
+        ],
+        "reglas": [],
+        "variantes": [
+          {
+            "code": "DDRR_CON_PLANO",
+            "name": "Declaración responsable con plano",
+            "description": "La página oficial indica inicio inmediato con presentación de plano, sujeta a revisión técnica salvo casos con inspección previa por norma específica.",
+            "conditions": {
+              "plans_required": true,
+              "final_review_required": true,
+              "exceptions_may_require_prior_inspection": true
+            },
+            "immediate_start_allowed": true,
+            "prior_inspection_required": false,
+            "validity_years": null,
+            "source_version_id": 5
+          }
+        ],
+        "selected_by_activity_mapping": true,
+        "mapping_status": "confirmed",
+        "mapping_source_version_id": 16,
+        "mapped_procedure_type_code": "DDRR_CP",
+        "mapped_variant_codes": [
+          "DDRR_CON_PLANO"
+        ],
+        "detail_schema_status": "available",
+        "detail_warnings": []
+      }
+    ]
+  },
+  "sources": [
+    {
+      "source_version_id": 1,
+      "code": "codigo_urbanistico",
+      "name": "Código Urbanístico",
+      "publisher": "Gobierno de la Ciudad de Buenos Aires",
+      "version": "import-inicial-2024-12-31",
+      "status": "active",
+      "url": "https://data.buenosaires.gob.ar/dataset/codigo-urbanistico",
+      "checksum_sha256": null,
+      "published_at": "2024-12-31",
+      "effective_from": null,
+      "effective_to": null
+    },
+    {
+      "source_version_id": 15,
+      "code": "codigo_urbanistico",
+      "name": "Código Urbanístico",
+      "publisher": "Gobierno de la Ciudad de Buenos Aires",
+      "version": "cuadro_3.3_2024-12-31",
+      "status": "ingested",
+      "url": "https://data.buenosaires.gob.ar/dataset/codigo-urbanistico",
+      "checksum_sha256": "92dad6268f1bf6d72b0fa077fb9e9bf36e0981081dffa4f0d0e7b8c3c6629bdf",
+      "published_at": null,
+      "effective_from": null,
+      "effective_to": null
+    },
+    {
+      "source_version_id": 5,
+      "code": "gcba_habilitacion_actividad",
+      "name": "Habilitación de actividad económica",
+      "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires",
+      "version": "captura-2026-10-12",
+      "status": "active",
+      "url": "https://buenosaires.gob.ar/tramites/habilitacion-de-actividad-economica",
+      "checksum_sha256": null,
+      "published_at": null,
+      "effective_from": null,
+      "effective_to": null
+    },
+    {
+      "source_version_id": 2,
+      "code": "parcelas",
+      "name": "Catastro parcelario de CABA",
+      "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires",
+      "version": "import-inicial-2026-7-7",
+      "status": "active",
+      "url": "https://data.buenosaires.gob.ar/dataset/parcelas",
+      "checksum_sha256": null,
+      "published_at": "2026-07-07",
+      "effective_from": null,
+      "effective_to": null
+    },
+    {
+      "source_version_id": 16,
+      "code": "resolucion_96_agc_25_anexo_ii",
+      "name": "Resolución 96/AGC/25 — Anexo II: Usos de Actividad Económica y Tipos de Trámites",
+      "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires — AGC",
+      "version": "2025-03-14",
+      "status": "active",
+      "url": "https://boletinoficial.buenosaires.gob.ar/normativaba/norma/781370",
+      "checksum_sha256": null,
+      "published_at": "2025-03-14",
+      "effective_from": null,
+      "effective_to": null
+    },
+    {
+      "source_version_id": 3,
+      "code": "usig",
+      "name": "Servicios de geocodificación y datos territoriales USIG",
+      "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires",
+      "version": "rest",
+      "status": "active",
+      "url": "https://usig.buenosaires.gob.ar/apis/",
+      "checksum_sha256": null,
+      "published_at": null,
+      "effective_from": null,
+      "effective_to": null
+    }
+  ],
+  "warnings": [
+    "LAND_USE_DATASET_EMPTY_OPTIONAL",
+    "PARCEL_GEOMETRY_SOURCE_NOT_CONFIGURED"
+  ],
+  "status": "resolved",
+  "metadata": {
+    "deterministic": true,
+    "ai_used": false,
+    "source_count": 6,
+    "parcel_geometry_included": false
+  },
+  "trace": {
+    "query_run_id": "b1792d4b-485b-484f-9b11-64894239537f",
+    "persistence_status": "stored",
+    "audit_schema": "structured",
+    "evidence_rows": 8
+  }
+}

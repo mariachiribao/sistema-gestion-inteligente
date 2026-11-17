@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import re
 from typing import TYPE_CHECKING, Any
 
 from app.core.config import settings
@@ -63,7 +62,6 @@ class TerritoryRepository:
         direct_geometry = bool({"geometry", "geom"} & parcel_cols)
         cache_geometry = bool({"geometry", "geom"} & cache_cols) and bool({"parcel_id", "smp"} & cache_cols)
         barrios_cols = schema.get("barrios", set())
-        comunas_cols = schema.get("comunas", set())
         has_barrio_name = ("barrio_id" in parcel_cols and {"id", "name"} <= barrios_cols) or "barrio" in parcel_cols
         has_comuna = (
             "comuna" in parcel_cols

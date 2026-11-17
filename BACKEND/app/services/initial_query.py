@@ -8,7 +8,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-
 # Admitimos direcciones de CABA con nomenclaturas habituales. El ancla de
 # preposición evita absorber el texto anterior (p. ej. "quiero abrir un local").
 _STREET_PREFIX = r"(?:(?:av(?:enida)?|calle|diag(?:onal)?|pje\.?|pasaje|tte\.?|gral\.?|ing\.?|dr\.?|dra\.?)\s+)?"

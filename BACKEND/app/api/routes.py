@@ -1,5 +1,6 @@
 """Rutas HTTP v1: validación de entrada y traducción de errores a HTTP."""
 
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -7,13 +8,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
-from app.api.query_context import QueryResponse
+from app.api.sources_helper import procedure_source_ids, territory_source_ids
 from app.core.config import settings
-from app.integrations.ollama import OllamaClientError
 from app.integrations.usig import USIGClientError
 from app.services.geocoding import AddressNotFoundError
 
-
+logger = logging.getLogger(__name__)
 
 class ApiErrorDetails(BaseModel):
     code: str
@@ -157,76 +157,13 @@ class UrbanEvaluationRequest(RequestModel):
         return cleaned
 
 
-class QueryRequest(RequestModel):
-    question: str = Field(
-        min_length=5,
-        max_length=4000,
-    )
-    activity: str = Field(
-        min_length=2,
-        max_length=200,
-    )
-    address: str | None = Field(
-        default=None,
-        min_length=3,
-        max_length=250,
-    )
-    surface_m2: float | None = Field(default=None, gt=0)
-    street_width_m: float | None = Field(default=None, gt=0)
-    frontage_m: float | None = Field(default=None, gt=0)
-    retrieve_evidence: bool = False
-    generate_answer: bool = False
-
-    @field_validator("question", "activity")
-    @classmethod
-    def clean_required_text(cls, value: str, info: ValidationInfo) -> str:
-        cleaned = " ".join(value.split())
-        minimums = {"question": 5, "activity": 2}
-        minimum = minimums[info.field_name]
-        if len(cleaned) < minimum:
-            raise ValueError(
-                f"El campo debe tener al menos {minimum} caracteres después de normalizar espacios."
-            )
-        return cleaned
-
-    @field_validator("address")
-    @classmethod
-    def clean_address(
-        cls,
-        value: str | None,
-    ) -> str | None:
-        if value is None:
-            return None
-        cleaned = " ".join(value.split())
-        if not cleaned:
-            return None
-        if len(cleaned) < 3:
-            raise ValueError("La dirección debe tener al menos 3 caracteres después de normalizar espacios.")
-        return cleaned
-
-
 def _request_id(request: Request) -> uuid.UUID:
     return request.state.request_id
 
 
 async def _source_versions_for_territory(request: Request, data: dict[str, Any]) -> list[dict[str, Any]]:
     """Adjunta los metadatos disponibles sin asumir que toda tabla contextual existe."""
-    source_ids: set[int] = set()
-    parcel = data.get("parcel") or {}
-    for key in ("source_version_id", "geometry_source_version_id"):
-        if parcel.get(key) is not None:
-            source_ids.add(int(parcel[key]))
-    for rule in data.get("urban_rules") or []:
-        if rule.get("source_version_id") is not None:
-            source_ids.add(int(rule["source_version_id"]))
-        source_ids.update(
-            int(item["source_version_id"])
-            for item in rule.get("special_districts", [])
-            if item.get("source_version_id") is not None
-        )
-    for observation in data.get("land_use") or []:
-        if observation.get("source_version_id") is not None:
-            source_ids.add(int(observation["source_version_id"]))
+    source_ids = territory_source_ids(data)
     if not source_ids:
         return []
     return await request.app.state.source_repository.get_versions(source_ids)
@@ -257,22 +194,26 @@ async def ready(request: Request) -> dict[str, Any]:
             and capabilities.get("administrative_data", False)
             and capabilities.get("urban_rules", False)
         )
+        expose_details = settings.app_env != "production"
         if not core_ok:
-            raise HTTPException(
-                status_code=503,
-                detail={"code": "database_core_schema_incompatible", "capabilities": capabilities},
-            )
+            detail: dict[str, Any] = {"code": "database_core_schema_incompatible"}
+            if expose_details:
+                detail["capabilities"] = capabilities
+            raise HTTPException(status_code=503, detail=detail)
         optional_capabilities = (
             "geometry", "special_districts", "land_use", "activity_tramite_mappings",
             "procedure_detail_schema", "structured_query_audit",
         )
         degraded = [name for name in optional_capabilities if not capabilities.get(name)]
-        return {
+        payload: dict[str, Any] = {
             "status": "ready",
             "degraded": bool(degraded),
             "degraded_capabilities": degraded,
-            "schema_capabilities": capabilities,
         }
+        if expose_details:
+            # Detalle interno del esquema: solo fuera de producción (diagnóstico local/staging).
+            payload["schema_capabilities"] = capabilities
+        return payload
     except HTTPException:
         raise
     except Exception as exc:
@@ -373,8 +314,7 @@ async def resolve_territory_flow(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail={"code": "INVALID_INPUT", "reason": str(exc)}) from exc
     except Exception as exc:
-        import logging
-        logging.getLogger(__name__).exception("Territory flow failed request_id=%s", _request_id(request))
+        logger.exception("Territory flow failed request_id=%s", _request_id(request))
         raise HTTPException(status_code=503, detail="territory_resolution_unavailable") from exc
 
 
@@ -403,22 +343,7 @@ async def territory(
             {"smp": smp, "latitude": latitude, "longitude": longitude},
             include_geometry=include_geometry,
         )
-        source_ids = set()
-        parcel = data.get("parcel") or {}
-        for key in ("source_version_id", "geometry_source_version_id"):
-            if parcel.get(key) is not None:
-                source_ids.add(int(parcel[key]))
-        for rule in data.get("urban_rules") or []:
-            if rule.get("source_version_id") is not None:
-                source_ids.add(int(rule["source_version_id"]))
-            source_ids.update(
-                int(item["source_version_id"]) for item in rule.get("special_districts", [])
-                if item.get("source_version_id") is not None
-            )
-        source_ids.update(
-            int(item["source_version_id"]) for item in data.get("land_use", [])
-            if item.get("source_version_id") is not None
-        )
+        source_ids = territory_source_ids(data)
         data["sources"] = await request.app.state.source_repository.get_versions(source_ids) if source_ids else []
         data["request_id"] = str(_request_id(request))
         data["generated_at"] = datetime.now(timezone.utc).isoformat()
@@ -495,19 +420,9 @@ async def evaluate_territory_use(
     except USIGClientError as exc:
         raise HTTPException(status_code=502, detail="geocoding_provider_unavailable") from exc
 
-    source_ids = set()
+    source_ids = territory_source_ids({**territory_data, "urban_rules": [urban_rule] if urban_rule else []})
     if location and location.source_version_id is not None:
         source_ids.add(int(location.source_version_id))
-    parcel = territory_data.get("parcel") or {}
-    for key in ("source_version_id", "geometry_source_version_id"):
-        if parcel.get(key) is not None:
-            source_ids.add(int(parcel[key]))
-    if urban_rule and urban_rule.get("source_version_id") is not None:
-        source_ids.add(int(urban_rule["source_version_id"]))
-    source_ids.update(
-        int(item["source_version_id"]) for item in (urban_rule or {}).get("special_districts", [])
-        if item.get("source_version_id") is not None
-    )
     source_ids.update(
         int(item["source_version_id"]) for item in result.get("evaluations", [])
         if item.get("source_version_id") is not None
@@ -532,68 +447,21 @@ async def evaluate_territory_use(
 
 @router.post(
     "/queries",
-    response_model=QueryResponse,
-    summary="Consulta heredada con recuperación/IA opcional",
-    description="No utilizar como endpoint principal del MVP determinista; ver POST /api/v1/territory.",
+    deprecated=True,
+    include_in_schema=False,
+    status_code=410,
+    summary="(Retirado) Consulta heredada",
 )
-async def query(
-    body: QueryRequest,
-    request: Request,
-) -> dict[str, Any]:
-    if len(body.question) > settings.max_request_chars:
-        raise HTTPException(
-            status_code=413,
-            detail="request_too_large",
-        )
+async def query_retired() -> None:
+    """Retirado en v0.4.0. Se conserva la ruta para devolver un 410 explicativo."""
+    raise HTTPException(
+        status_code=410,
+        detail={
+            "code": "ENDPOINT_RETIRED",
+            "reason": "POST /api/v1/queries fue retirado. Usá POST /api/v1/territory y, para preguntas, POST /api/v1/assistant.",
+        },
+    )
 
-    try:
-        return await request.app.state.query_service.execute(
-            body.question,
-            body.activity,
-            body.address,
-            body.retrieve_evidence,
-            body.generate_answer,
-            _request_id(request),
-            body.surface_m2,
-            body.street_width_m,
-            body.frontage_m,
-        )
-
-    except AddressNotFoundError as exc:
-        raise HTTPException(status_code=404, detail={"code": "ADDRESS_NOT_FOUND", "reason": str(exc)}) from exc
-
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=422,
-            detail={"code": "INVALID_INPUT", "reason": str(exc)},
-        ) from exc
-
-    except RuntimeError as exc:
-        if str(exc) == "query_capacity_exhausted":
-            raise HTTPException(
-                status_code=429,
-                detail="query_capacity_exhausted",
-            ) from exc
-
-        if str(exc) == "query_unavailable":
-            raise HTTPException(
-                status_code=503,
-                detail="query_unavailable",
-            ) from exc
-
-        raise
-
-    except USIGClientError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="geocoding_failed",
-        ) from exc
-
-    except OllamaClientError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="ai_service_unavailable",
-        ) from exc
 
 @router.get("/map/parcel/{smp}")
 async def map_parcel(smp: str, request: Request) -> dict[str, Any]:
@@ -601,8 +469,7 @@ async def map_parcel(smp: str, request: Request) -> dict[str, Any]:
     try:
         data = await request.app.state.territory_service.resolve({"smp": smp}, include_geometry=True)
     except Exception as exc:
-        import logging
-        logging.getLogger(__name__).exception("Map parcel failed request_id=%s", _request_id(request))
+        logger.exception("Map parcel failed request_id=%s", _request_id(request))
         raise HTTPException(status_code=503, detail="map_data_unavailable") from exc
     parcel = data.get("parcel")
     if not parcel:
@@ -651,8 +518,7 @@ async def parcel_context(smp: str, request: Request) -> dict[str, Any]:
     try:
         data = await request.app.state.territory_service.resolve({"smp": smp}, include_geometry=False)
     except Exception as exc:
-        import logging
-        logging.getLogger(__name__).exception("Parcel context failed request_id=%s", _request_id(request))
+        logger.exception("Parcel context failed request_id=%s", _request_id(request))
         raise HTTPException(status_code=503, detail="territory_context_unavailable") from exc
     if not data.get("parcel"):
         raise HTTPException(status_code=404, detail={"code": "parcel_not_found", "smp": smp, "warnings": data.get("warnings", [])})
@@ -722,21 +588,9 @@ async def activity_procedures(activity_id: int, request: Request) -> dict[str, A
     try:
         mapping, procedures = await flow._load_procedures(activity_id)
     except Exception as exc:
-        import logging
-        logging.getLogger(__name__).exception("Activity procedures failed request_id=%s", _request_id(request))
+        logger.exception("Activity procedures failed request_id=%s", _request_id(request))
         raise HTTPException(status_code=503, detail="procedure_data_unavailable") from exc
-    source_ids = set()
-    if mapping.get("source_version_id") is not None:
-        source_ids.add(int(mapping["source_version_id"]))
-    for procedure in procedures:
-        if procedure.get("source_version_id") is not None:
-            source_ids.add(int(procedure["source_version_id"]))
-        if procedure.get("procedure_source_version_id") is not None:
-            source_ids.add(int(procedure["procedure_source_version_id"]))
-        for collection_name in ("requisitos", "documentos", "pasos", "reglas", "variantes"):
-            for item in procedure.get(collection_name) or []:
-                if item.get("source_version_id") is not None:
-                    source_ids.add(int(item["source_version_id"]))
+    source_ids = procedure_source_ids(mapping, procedures)
     sources = await request.app.state.source_repository.get_versions(source_ids) if source_ids else []
     complete = bool(procedures) and all(
         item.get("detail_schema_status", "available") == "available"

@@ -1,0 +1,187 @@
+# Operación: configuración, desarrollo local, base de datos, despliegue y pruebas
+
+Todo lo necesario para correr, probar, migrar y desplegar el backend.
+Arquitectura → [ARQUITECTURA.md](ARQUITECTURA.md) · Seguridad → [SEGURIDAD.md](SEGURIDAD.md).
+
+---
+
+## 1. Requisitos
+
+- Python 3.12 o 3.13 (la imagen de Docker usa 3.12).
+- Docker Desktop, para Supabase local. En Windows conviene ubicar el disco de datos de Docker/WSL fuera de `C:` (*Settings → Resources → Advanced → Disk image location*).
+- Node.js, solo para la CLI de Supabase (`npx supabase …`, ya incluida en `package.json`).
+- Espacio: ~3 GB de imágenes de Supabase y < 1 GB de datos.
+
+Dependencias Python:
+
+| Archivo | Contenido | Dónde se usa |
+|---|---|---|
+| `requirements.txt` | FastAPI, uvicorn, httpx, psycopg (+pool), pgvector, pydantic(-settings), google-genai | Runtime (Docker/Render) |
+| `requirements-ci.txt` | pytest, pytest-asyncio, ruff | CI y desarrollo |
+| `requirements-ingestion.txt` | geopandas, pyogrio, shapely | Geometría parcelaria bajo demanda (opcional) |
+| `requirements-dev.txt` | todo lo anterior + httpx2 | Desarrollo local |
+
+## 2. Configuración (variables de entorno)
+
+Se leen de `BACKEND/.env` (nunca en Git) y, si se define `SGI_ENV_FILE`, de ese archivo además, que **sobrescribe** a `.env`. Las variables del proceso tienen prioridad sobre ambos. Plantilla completa y comentada: [`../.env.example`](../.env.example). En Render se cargan desde `render.yaml` (los secretos van como `sync: false`).
+
+| Grupo | Variables (valor por defecto) |
+|---|---|
+| App | `APP_ENV` (`local`; en Render `production`), `LOG_LEVEL` (`INFO`), `DOCS_ENABLED` (`false`). La versión **no** se configura: sale de `app/__init__.py`. |
+| Base de datos | `DATABASE_URL` (obligatoria; pooler de Supabase en **modo sesión, puerto 5432**), `DB_MIN_SIZE` (1), `DB_MAX_SIZE` (5), `DB_TIMEOUT_SECONDS` (5) |
+| USIG | `USIG_REST_URL`, `USIG_ROOT_URL`, `USIG_GEOCODER_URL`, `USIG_TIMEOUT_SECONDS` (10), `USIG_MAX_RETRIES` (2), `USIG_MAX_CONCURRENCY` (8), `USIG_CACHE_TTL_HOURS` (24), `USIG_PARTIAL_CACHE_TTL_HOURS` (1) |
+| HTTP | `CORS_ORIGINS` (orígenes exactos separados por coma), `ALLOWED_HOSTS` (hostnames de la API; vacío = sin control) |
+| Rate limiting | `RATE_LIMIT_ENABLED` (`true`), `RATE_LIMIT_DEFAULT_PER_MINUTE` (120), `RATE_LIMIT_TERRITORY_PER_MINUTE` (30), `RATE_LIMIT_ASSISTANT_PER_MINUTE` (10), `TRUSTED_PROXY_HOPS` (0 en local, **1 en Render**) |
+| IA | `AI_PROVIDER` (`none`/`gemini`), `GEMINI_API_KEY` (secreto), `GEMINI_CHAT_MODEL` (`gemini-3.5-flash-lite`), `GEMINI_CHAT_FALLBACK_MODELS` (vacío; lista separada por coma), `GEMINI_CHAT_THINKING_LEVEL` (`low`), `GEMINI_EXTRACT_MODEL` (`gemini-3.5-flash-lite`), `GEMINI_EXTRACT_THINKING_LEVEL` (`minimal`), `AI_TIMEOUT_SECONDS` (30), `AI_CHAT_TIMEOUT_SECONDS` (20, por intento), `AI_MAX_RETRIES` (2), `AI_CHAT_MAX_CONCURRENCY` (2), `AI_EMBED_MAX_CONCURRENCY` (2), `AI_CHAT_MAX_OUTPUT_TOKENS` (2048) |
+| Intérprete IA | `AI_INPUT_INTERPRETER_ENABLED` (`false`), `AI_INPUT_INTERPRETER_TIMEOUT_SECONDS` (12) |
+| Embeddings | `EMBEDDING_PROVIDER` (`none`/`gemini`), `EMBEDDING_MODEL` (`gemini-embedding-2`), `EMBEDDING_DIMENSION` (1024, igual a la columna `halfvec(1024)`), `EMBEDDING_QUERY_TASK` (`search result`), `EMBEDDING_BATCH_SIZE` (16), `EMBEDDING_MIN_INTERVAL_SECONDS` (0) |
+| RAG / asistente | `RAG_ENABLED` (`false`), `RAG_TOP_K` (8), `RAG_CANDIDATE_MULTIPLIER` (4), `RAG_RRF_K` (50), `RAG_MIN_SCORE` (0.02), `RAG_MAX_CHUNK_CHARS` (2500), `RAG_MAX_CONTEXT_CHARS` (12000), `ASSISTANT_MAX_QUESTION_CHARS` (1000), `ASSISTANT_MAX_HISTORY` (10) |
+| Territorio | `TERRITORY_LAND_USE_LIMIT` (20), `PARCEL_GEOMETRY_SOURCE_PATH`, `PARCEL_GEOMETRY_SOURCE_LAYER`, `PARCEL_GEOMETRY_SOURCE_VERSION_ID`, `PARCEL_GEOMETRY_CACHE_ON_RESOLVE` (`true`) — ver [ARQUITECTURA §5.5](ARQUITECTURA.md#55-geometría-parcelaria-bajo-demanda) |
+
+Variables desconocidas se ignoran (variables viejas como `OLLAMA_*`, `APP_VERSION` o `RAG_*_WEIGHT` no tienen efecto: conviene borrarlas).
+
+## 3. Desarrollo local
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+npm install                                   # CLI de Supabase
+Copy-Item .env.example .env                    # completar DATABASE_URL (staging) y GEMINI_API_KEY
+```
+
+Para trabajar contra la base **local** sin tocar `.env`, crear `.env.local` (ignorado por Git):
+
+```dotenv
+APP_ENV=local
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+DOCS_ENABLED=true
+RAG_ENABLED=false
+```
+
+y exportar `SGI_ENV_FILE=.env.local` (`$env:SGI_ENV_FILE=".env.local"` en PowerShell).
+
+### 3.1 Supabase local (solo Postgres)
+
+```powershell
+npx supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+```
+
+Aplica `supabase/migrations/` y deja Postgres en `127.0.0.1:54322` (usuario y clave `postgres`). Si otro proyecto de Supabase usa esos puertos: `npx supabase stop --project-id <otro>` (conserva sus datos). Para empezar de cero **en local**: `npx supabase db reset --local` y volver a cargar los datos.
+
+### 3.2 Datos de referencia
+
+Se copian de producción con un volcado **fuera del repositorio** (pide la contraseña de la base; se puede exportar `SUPABASE_DB_PASSWORD`):
+
+```powershell
+npx supabase db dump --linked --data-only -f F:\SGI_backups\<fecha>\data.sql
+```
+
+Cargar solo las tablas de referencia de `public`, sin `query_runs`, `query_evidence` ni `geocoding_cache` (datos de usuarios) y sin los esquemas `auth`/`storage` (filtrado descripto en [AUDITORIA_BD.md §4.3](AUDITORIA_BD.md)):
+
+```powershell
+Get-Content F:\SGI_backups\<fecha>\data_local_public.sql -Raw | docker exec -i supabase_db_BACKEND psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q
+```
+
+### 3.3 Correr la API
+
+```powershell
+python scripts/run_local.py --port 8000        # Windows: fuerza SelectorEventLoop (psycopg async no soporta Proactor)
+```
+
+En Linux/macOS también: `uvicorn app.main:app --reload`. Docs interactivas en <http://127.0.0.1:8000/docs> (con `DOCS_ENABLED=true`).
+
+## 4. Base de datos y migraciones
+
+**Regla:** producción se modifica **solo** con migraciones versionadas aplicadas con la CLI. Nadie ejecuta SQL a mano en producción (SQL Editor, `psql`, MCP) ni aplica archivos de `supabase/migrations_archive/` (el antiguo `schema_mvp_final` hace `DROP TABLE … CASCADE`).
+
+| Paso | Comando |
+|---|---|
+| 1. Crear la migración | `npx supabase migration new <nombre>` (en `BACKEND/`) |
+| 2. Aplicarla en local | `npx supabase migration up --local` |
+| 3. Verificar en local | `pytest`, `SGI_ENV_FILE=.env.local pytest -m integration`, `python scripts/check_db.py`, smoke (§6) |
+| 4. Revisar qué se aplicaría | `npx supabase db push --linked --dry-run` |
+| 5. Respaldar producción | `npx supabase db dump --linked -f <ruta fuera del repo>` (+ `--data-only` si la migración toca datos) |
+| 6. Aplicar | `npx supabase db push --linked` |
+| 7. Verificar | `npx supabase migration list --linked`, Security/Performance Advisors, conteos |
+
+Historial vigente: `20261117120000_baseline_production` (estado de producción al reconciliar el historial) + `20261118100000_security_hardening`. Ver [AUDITORIA_BD.md](AUDITORIA_BD.md).
+
+Utilidades de diagnóstico: `python scripts/check_db.py` (esquema y capacidades, solo lectura), `python scripts/migrate.py` (preflight de las migraciones locales: versiones duplicadas y sentencias destructivas) y [`sql/diagnostico.sql`](sql/diagnostico.sql) (contenido del flujo, solo lectura).
+
+## 5. Despliegue en Render (staging)
+
+**Plan:** Render Free. Se suspende tras 15 min sin tráfico (el primer request puede tardar ~1 min), el filesystem es efímero (todo el estado vive en Supabase), tiene 750 h/mes y una sola instancia. No es un entorno de producción pública. Railway queda como alternativa (crédito gratuito limitado; mismo Dockerfile).
+
+1. **Precondiciones:** `npx supabase migration list --linked` coincide con el repo; migraciones nuevas aplicadas según §4; `python scripts/check_db.py` en verde contra la base del entorno.
+2. **Crear el servicio:** *New → Blueprint* (lee `render.yaml`, `rootDir` = carpeta `BACKEND` si es monorepo). Plan Free, runtime Docker. No crear Render Postgres.
+3. **Variables:** `render.yaml` define las no secretas. Completar en el Dashboard:
+   - `DATABASE_URL`: Supabase → Connect → **Session pooler** (5432).
+   - `GEMINI_API_KEY`: key de Google AI Studio (sin ella la IA queda apagada y el flujo determinista funciona igual).
+   - `ALLOWED_HOSTS`: el Blueprint arranca con `*.onrender.com`; cambiarlo al hostname exacto una vez creado.
+   - `CORS_ORIGINS`: agregar el origen exacto del frontend desplegado (con protocolo, sin ruta); no usar `*`.
+4. **Validar el deploy:**
+   1. `GET /api/v1/health` → 200 con la versión.
+   2. `GET /api/v1/ready` → `status: ready`; si `degraded=true`, leer `degraded_capabilities`. Un 503 bloquea el deploy.
+   3. `GET /api/v1/activities?search=gastronom%C3%ADa`.
+   4. `POST /api/v1/territory` con el caso piloto ([API.md §8](API.md#8-casos-de-prueba-de-contrato-qa--frontend)): esperar `resolved` y `trace.persistence_status=stored`.
+   5. `python scripts/smoke_territory.py --base-url <API_URL>` con la `DATABASE_URL` del mismo entorno (verifica la fila persistida).
+   6. CORS desde el navegador con el origen real del frontend (curl no prueba CORS).
+   7. Rate limit: más de 30 solicitudes por minuto a `/territory` desde una IP deben dar `429` solo a esa IP (confirma `TRUSTED_PROXY_HOPS=1`).
+
+### 5.1 Google Gemini (plan gratuito) y cuotas
+
+- **Las cuotas son por proyecto de Google Cloud y por modelo** (RPM, TPM, RPD). Varias API keys del mismo proyecto comparten la cuota. Las solicitudes por día se reinician a la medianoche del Pacífico.
+- **Google no publica la tabla de límites del plan gratuito.** Los valores reales del proyecto están en **AI Studio → Rate limits**: <https://aistudio.google.com/rate-limit>. Revisarlos antes de cada demo; no usar cifras de foros.
+- Medición del 17/11/2026: `gemini-3.5-flash-lite` ≈ 1 s por respuesta; `gemini-3.8-flash` ≈ 26 s y dos `504` seguidos en un caso. Por eso el chat usa flash-lite por defecto; otro modelo se activa sin tocar código con `GEMINI_CHAT_MODEL` o `GEMINI_CHAT_FALLBACK_MODELS`.
+- **429 (cuota agotada):** no se reintenta en el mismo modelo; se pasa al siguiente de la cadena o el asistente responde `unavailable` ("reintentá más tarde"). En la ingesta de embeddings sí se espera y reintenta (suele ser el límite por minuto).
+- Verificar key, modelos y dimensión: `python scripts/check_ai.py` (hasta 4 llamadas, no imprime la key).
+
+## 6. Pruebas y QA
+
+| Qué | Comando | Requiere |
+|---|---|---|
+| Lint | `ruff check app scripts tests` | — |
+| Unitarias (las mismas que CI) | `pytest` | nada: sin base ni red (dobles de prueba) |
+| Integración | `SGI_ENV_FILE=.env.local pytest -m integration` | Supabase local con datos + red (USIG). Se omiten solas si `DATABASE_URL` no es `localhost`. |
+| Smoke contra una API | `python scripts/smoke_territory.py --base-url <url>` | API corriendo + `DATABASE_URL` del mismo entorno |
+| IA real | `python scripts/check_ai.py` | `GEMINI_API_KEY` |
+
+**CI** (`.github/workflows/backend-ci.yml`, en la raíz del repo): ruff + pytest unitario en cada push/PR que toque `BACKEND/**`. No usa secretos ni accede a Supabase.
+
+Cobertura automatizada: contrato HTTP de `/territory`, `/health`, `/ready` y errores (`test_territory_api.py`); rate limiting (`test_rate_limit.py`); proveedor Gemini con cliente falso: reintentos, cadena de modelos, cuota, JSON y embeddings (`test_gemini_provider.py`); intérprete (`test_input_interpreter.py`); SMP y geocodificación (`test_geocoding_*`, `test_smp_resolution.py`, `test_address.py`); configuración (`test_config.py`); integración real: privilegios de la base, `/ready`, caso piloto persistido y alias que requiere confirmación (`test_integration_local.py`).
+
+**QA manual pendiente de automatizar** (casos de [API.md §8](API.md#8-casos-de-prueba-de-contrato-qa--frontend)): parcela sin regla, mapeo condicional, parcela ambigua, USIG caído, geometría con fuente configurada, actividad desconocida/ambigua y *prompt injection* en el intérprete.
+
+Criterio de release: sin bugs P0/P1, ruff + unitarias + integración en verde, smoke `PASS` contra el entorno desplegado, CORS verificado y `trace.persistence_status=stored`.
+
+## 7. Scripts
+
+| Script | Para qué | Escribe |
+|---|---|---|
+| `scripts/run_local.py` | Levantar la API en local (compatible con Windows) | — |
+| `scripts/check_db.py` | Auditoría de esquema y capacidades | no |
+| `scripts/smoke_territory.py` | Prueba de punta a punta contra una API + verificación de la fila de auditoría | no (lee) |
+| `scripts/check_ai.py` | Verificar key, modelos y dimensión de embeddings | no |
+| `scripts/migrate.py` | Preflight de migraciones locales | no |
+| `scripts/cleanup_cache.py` | Borrar caché USIG vencida por lotes (`--batch-size`) | sí |
+| `scripts/audit_csv.py` | Auditar un CSV antes de ingerirlo (columnas, nulos, duplicados) | no |
+| `scripts/ingest_csv.py rus <csv> --source-version-id N` | Cargar el Relevamiento de Usos del Suelo (opcional) | sí |
+
+Los scripts que escriben se prueban primero contra Supabase local.
+
+## 8. Diagnóstico rápido
+
+| Síntoma | Causa probable |
+|---|---|
+| La API no arranca | `DATABASE_URL` ausente o inválida (el pool se abre al iniciar). En Windows, usar `scripts/run_local.py`. |
+| `/ready` → 503 | Base inaccesible o falta el esquema núcleo (`parcels`, `barrios`, `comunas`, `urban_parcel_rules`). |
+| Error de CORS en el navegador | Falta el origen exacto en `CORS_ORIGINS`. |
+| 400 "invalid host" | `ALLOWED_HOSTS` no incluye el hostname usado. |
+| Primera llamada muy lenta | Arranque en frío de Render Free. |
+| `429` para todos a la vez | `TRUSTED_PROXY_HOPS` mal configurado (todas las IP parecen la del proxy). |
+| IA sin efecto | Falta `GEMINI_API_KEY`: el log muestra `ai_providers llm=none`. |
+| `AI_INPUT_INTERPRETER_UNAVAILABLE` o asistente `unavailable` | Buscar `gemini_call ... code=429` en los logs (cuota) y revisar AI Studio. |
+| `trace.persistence_status=stored_partial` | Revisar la advertencia devuelta y el esquema de `query_runs`/`query_evidence`. |
+| Sin polígono en el mapa | Esperado sin fuente geométrica configurada (`geometry_status=source_not_configured`). |
+| Texto con acentos rechazado en pruebas con curl en Windows | Codificación de la consola; usar Postman o Python. |
