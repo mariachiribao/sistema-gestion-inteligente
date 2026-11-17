@@ -1,10 +1,22 @@
 """Configuración central del backend mediante variables de entorno."""
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+def _env_files() -> tuple[Path, ...]:
+    files = [_BACKEND_DIR / ".env"]
+    overlay = os.getenv("SGI_ENV_FILE")
+    if overlay:
+        overlay_path = Path(overlay)
+        files.append(overlay_path if overlay_path.is_absolute() else _BACKEND_DIR / overlay_path)
+    return tuple(files)
 
 
 class Settings(BaseSettings):
@@ -86,7 +98,9 @@ class Settings(BaseSettings):
     docs_enabled: bool = False
 
     model_config = SettingsConfigDict(
-        env_file=Path(__file__).resolve().parents[2] / ".env",
+        # `.env` siempre; `SGI_ENV_FILE` (opcional, explícito) lo sobrescribe,
+        # p. ej. SGI_ENV_FILE=.env.local para apuntar a Supabase local.
+        env_file=_env_files(),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
