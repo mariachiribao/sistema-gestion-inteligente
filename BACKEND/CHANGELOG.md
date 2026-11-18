@@ -2,6 +2,37 @@
 
 Formato: una sección por versión, de la más reciente a la más antigua. Estado actual y pendientes → [docs/ESTADO.md](docs/ESTADO.md).
 
+## 0.4.1 — 18/11/2026
+
+**Flujo determinista (`/territory`)**
+- Condiciones de la vía de trámite (`procedure_eligibility.py`): las variantes ya tenían condiciones estructuradas (exprés: ≤ 200 m², edificio no catalogado, sin área especial), pero nadie las evaluaba. Una consulta de 250 m² recibía "exprés" con estado `resolved`. Ahora cada variante trae `eligibility`, y si una condición conocida no se cumple el estado pasa a `partial`, con `PROCEDURE_VARIANT_CONDITIONS_NOT_MET` y `next_action`.
+- Superficie en texto libre sin IA: "… de 40 m2 en …" completa `surface_m2` (`parameters.extracted_by_pattern`). Solo con unidad de área explícita, y nunca elige entre dos valores distintos. Antes dependía del intérprete de IA, que está apagado en producción.
+- Cuadro de Usos: un dato faltante (ancho de calle, superficie mínima, frente) usaba `max()` sobre el ranking y podía **mejorar** un `not_compatible` a `conditional`. Ahora solo puede empeorar el estado. Era un bug latente: con los datos actuales no se activaba. Agregado `tests/test_urban_uses.py`, que no existía.
+
+**Asistente**
+- Rubro ambiguo: el contexto del caso decía `{codigo: null, confirmado: true}`. Ahora dice "sin elegir" y lista los candidatos.
+- El contexto lleva el resultado de `eligibility` (`tramite.aplica_al_caso`, `condiciones_del_tramite`).
+- Aviso fijo antes de la respuesta cuando el rubro no está elegido o la vía no aplica (`CASE_ACTIVITY_NOT_CHOSEN`, `CASE_PROCEDURE_NOT_APPLICABLE`). `gemini-3.5-flash-lite` no respetaba esas reglas solo con el prompt.
+- Evaluación (41 preguntas): 100 % con cita válida, 100 % cita la fuente esperada, 0 falsos "sin evidencia", p50/p95 1,9 s / 3,2 s.
+
+**Producción (18/11/2026)**
+- Respaldo previo con `supabase db dump`, de esquema y datos, fuera del repo.
+- Migración `20261120100000_activity_aliases_cafeteria` aplicada con `db push`.
+- 318.046 polígonos cargados en `parcel_geometries` (101 MB; base de 141 a 242 MB de 500), 0 inválidos.
+
+
+**IA**
+- El historial que se reenvía al modelo ya no incluye las marcas `[n]`/`[caso]` de respuestas previas: remitían a los fragmentos de otra pregunta y podían copiarse como citas válidas pero equivocadas.
+- Preguntas genéricas ("¿Qué tengo que hacer?", "¿Por dónde empiezo?"): la búsqueda suma el rubro y el trámite del caso solo cuando la pregunta no tiene palabras de tema. Antes daban `no_evidence`.
+- El contexto del caso incluye los indicadores urbanísticos activos (catalogado, APH/RH, ensanche, apertura, LEP…) y los títulos de los requisitos del trámite.
+- Prompt: las preguntas generales se responden en el orden Tu situación → Trámite → Requisitos → Documentación → Pasos (PDF de TECBA); texto plano, sin markdown.
+- Evaluación ampliada a 41 preguntas (2 genéricas y "Hola" fuera de alcance): 100 % con cita válida, 0 falsos "sin evidencia", 8/8 fuera de alcance rechazadas.
+
+**Datos**
+- Migración `20261120100000_activity_aliases_cafeteria` (D1): "Cafetería" y "Café" apuntan a 1.5 y a 1.5.3, así que el rubro queda ambiguo y la persona elige. "… para llevar" y "take away" resuelven 1.5.3 (exprés); "… con mesas" y "con consumo en el local" resuelven 1.5 (con plano). Alias provisionales, a validar con Data.
+- SMP con **Ñ** (70 parcelas, p. ej. `066-011Ñ-002`): `normalize_smp` los rechazaba, así que esas parcelas no se resolvían por SMP. `parcel_geometry.canonical_smp` ahora usa el mismo parser.
+- `scripts/load_parcel_geometries.py`: carga en lote los polígonos oficiales de las parcelas en `parcel_geometries`. Admite GeoJSON, SHP o ZIP, GPKG y CSV con WKT; repara, reproyecta, redondea a ~1 cm, omite SMP repetidos y es idempotente. Así `/territory` sirve el contorno real con `include_geometry: true`. Simplifica a 5 cm por defecto (de 194 a 100 MB con las 318.046 parcelas) y admite `--source-version-id` cuando el archivo es la misma publicación que `parcels`.
+
 ## 0.4.0 — 18/11/2026
 
 **Base de datos**

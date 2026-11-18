@@ -15,10 +15,13 @@ Contrato completo: [API.md](api/API.md) (§3 `/territory`, §4 `/assistant`, §7
 | 1 | **Urgente** | Rotar `GROQ_TOKEN` y `OVERPASS_TOKEN`: están publicados en el repo, y sacar `.open-next/` y `.wrangler/` del control de versiones | §2 |
 | 2 | Alta | Reemplazar el chat con Groq (`preguntarSobrePaso`) por `POST /api/v1/assistant` | §3 |
 | 3 | Alta | No reutilizar el resultado de `/territory` entre usuarios distintos (mezclaría las conversaciones) | §3.3 |
-| 4 | Alta | Leer los errores como `error.message` (hoy se lee `detail` / `message`, que no existen) y enviar la IP real del usuario con el secreto compartido | §5 |
-| 5 | Media | Quitar los valores por defecto inventados del contexto del caso | §4 |
-| 6 | Media | Revisar los textos de pasos y requisitos: hay diferencias con el corpus oficial (TAD, profesional, CAA) | §4 |
-| 7 | Baja | Opcional: dejar que `/territory` interprete el texto libre y retirar Groq por completo | §6 |
+| 4 | Alta | Leer los errores como `error.message` (hoy se lee `detail` / `message`, que no existen) | §6 |
+| 5 | Media | Opcional pero recomendado: que cada usuario tenga su propio límite de uso (no rompe nada si se posterga) | §5 |
+| 6 | Media | Quitar los valores por defecto inventados del contexto del caso | §4 |
+| 7 | Media | Revisar los textos de pasos y requisitos: hay diferencias con el corpus oficial (TAD, profesional, CAA) | §4 |
+| 8 | Baja | Opcional: dejar que `/territory` interprete el texto libre y retirar Groq por completo | §7 |
+| 9 | Alta | Mapa: pedir el polígono real (`include_geometry: true`) y no dibujar un rectángulo cuando no viene | §10 |
+| 10 | Alta | "Cafetería" sola ahora es ambigua: mostrar la elección consumo en el local / para llevar | §11 |
 
 ---
 
@@ -33,7 +36,7 @@ Contrato completo: [API.md](api/API.md) (§3 `/territory`, §4 `/assistant`, §7
    ```
 3. Cargar los secretos solo en Cloudflare (`wrangler secret put …`) o en `.dev.vars` (ignorado por Git).
 
-Cuando se migre a `/assistant` (§3) y al intérprete del backend (§6), `GROQ_TOKEN` deja de ser necesario.
+Cuando se migre a `/assistant` (§3) y al intérprete del backend (§7), `GROQ_TOKEN` deja de ser necesario.
 
 ---
 
@@ -62,12 +65,12 @@ Cuando se migre a `/assistant` (§3) y al intérprete del backend (§6), `GROQ_T
 export async function preguntarAlAsistente(queryRunId: string, pregunta: string): Promise<AssistantResponse> {
   const res = await fetch(`${process.env.BACKEND_URL}/api/v1/assistant`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await backendHeaders(), // §5
     body: JSON.stringify({ query_run_id: queryRunId, question: pregunta.trim() }),
     cache: "no-store",
   });
   const data = await res.json();
-  if (!res.ok) throw new BackendError(data.error); // ver §5
+  if (!res.ok) throw new BackendError(data.error); // ver §6
   return data as AssistantResponse;
 }
 ```
@@ -172,7 +175,50 @@ Si los pasos del *stepper* se escribieron con el mismo resumen, conviene revisar
 
 ---
 
-## 5. Errores del backend
+## 5. Límite de uso por usuario (opcional, recomendado)
+
+**Qué pasa hoy.** El backend limita cuántas consultas acepta por minuto desde cada IP: 30 a `/territory` y 10 a `/assistant`. Como el frontend llama al backend desde sus *server actions* (en Cloudflare), el backend no ve la IP de cada persona sino la de Cloudflare, así que **todos los usuarios comparten ese límite**. Entre todos pueden hacer 10 preguntas por minuto al asistente. Para pruebas del equipo alcanza; con más gente, empezarían a ver "Demasiadas solicitudes" (`429`).
+
+**La solución:** que el servidor del frontend le diga al backend quién es el usuario, con un secreto para que nadie más pueda hacerse pasar por él.
+
+**¿Es obligatorio? No.** No implementarlo no rompe nada:
+
+| Situación | Qué pasa |
+|---|---|
+| Nadie configuró nada (hoy) | Funciona como siempre: límite compartido |
+| Backend cargó el secreto, Frontend todavía no envía nada | Igual que hoy. Sin errores |
+| Frontend envía un secreto equivocado o vencido | Se ignora y queda el límite compartido. Sin errores |
+| Los dos configurados con el mismo secreto | Cada usuario tiene su propio límite ✅ |
+
+**Cómo implementarlo** (unos minutos):
+1. Backend les pasa el secreto por un canal privado (nunca por el repo ni por el chat del grupo).
+2. Cargarlo como secreto del worker: `wrangler secret put SGI_BACKEND_PROXY_SECRET`. En local, en `.dev.vars`. No va en `wrangler.jsonc` ni en variables `NEXT_PUBLIC_*`.
+3. Usar estos encabezados en todos los `fetch` al backend (`/territory`, `/assistant`, etc.):
+
+```ts
+import { headers } from "next/headers";
+
+// Encabezados para llamar al backend desde un server action.
+export async function backendHeaders(): Promise<Record<string, string>> {
+  const result: Record<string, string> = { "Content-Type": "application/json" };
+  const secret = process.env.SGI_BACKEND_PROXY_SECRET;
+  if (secret) {
+    const h = await headers();
+    const ip = h.get("cf-connecting-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim();
+    if (ip) {
+      result["X-SGI-Proxy-Token"] = secret;
+      result["X-SGI-Client-IP"] = ip;
+    }
+  }
+  return result;
+}
+```
+
+Si el secreto no está cargado, la función devuelve solo `Content-Type` y todo sigue funcionando. Si alguna vez se rota, hay que cambiarlo en Render y en Cloudflare a la vez; mientras no coincidan, se vuelve al límite compartido, sin errores.
+
+---
+
+## 6. Errores del backend
 
 Todas las respuestas de error tienen el mismo formato:
 
@@ -182,32 +228,13 @@ Todas las respuestas de error tienen el mismo formato:
 
 `consultarTerritorioConDatos` hoy lee `err.detail || err.message`, que **no existen**. Usar `err.error.message` (ya está en español y es apto para el usuario) y conservar `err.error.request_id` para soporte. Casos a manejar:
 
-- **`429 RATE_LIMITED`:** esperar `Retry-After`; no reintentar en bucle.
+- **`429 RATE_LIMITED`:** demasiadas consultas en un minuto (ver §5). Mostrar *"Hay mucha demanda, probá de nuevo en unos segundos"*, esperar lo que indica `Retry-After` y no reintentar en bucle.
 - **`404 QUERY_RUN_NOT_FOUND`** (`/assistant`): la consulta no existe. Volver a consultar `/territory`.
 - **`422`:** campos en `error.details.fields`.
 
-**Límite por usuario: enviar la IP real.** El backend limita por IP: 30 consultas/min a `/territory` y 10/min a `/assistant`. Las llamadas salen de los *server actions* (Cloudflare), así que sin más datos el backend ve una sola IP y **todos los usuarios compartirían el límite**. Para evitarlo, en cada `fetch` al backend agregar:
-
-```ts
-import { headers } from "next/headers";
-
-async function backendHeaders(): Promise<Record<string, string>> {
-  const h = await headers();
-  const ip = h.get("cf-connecting-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return {
-    "Content-Type": "application/json",
-    "X-SGI-Proxy-Token": process.env.SGI_BACKEND_PROXY_SECRET!, // secreto de servidor: nunca NEXT_PUBLIC_
-    ...(ip ? { "X-SGI-Client-IP": ip } : {}),
-  };
-}
-```
-
-- `SGI_BACKEND_PROXY_SECRET`: lo entrega Backend por un canal privado. Cargarlo con `wrangler secret put SGI_BACKEND_PROXY_SECRET` (y en `.dev.vars` para local). **No** va en `wrangler.jsonc` ni en el repo.
-- Sin el secreto correcto, el backend ignora `X-SGI-Client-IP`, así que nadie puede cambiar su IP para saltear el límite.
-
 ---
 
-## 6. Opcional: retirar Groq por completo
+## 7. Opcional: retirar Groq por completo
 
 `parseWithGroq` y `extraerActividadDesdeTexto` usan Groq para extraer actividad, dirección y m² del texto libre. El backend ya lo hace:
 - `POST /api/v1/territory` acepta `{"query": "Quiero abrir una cafetería en Corrientes 2500, 40 m2"}`;
@@ -218,7 +245,7 @@ Ver [API.md §3](api/API.md#3-post-apiv1territory). Si se adopta, avisar a Backe
 
 ---
 
-## 7. Qué NO tocar
+## 8. Qué NO tocar
 
 - **Migraciones y base de datos.** El historial de migraciones se reconcilió con producción el 17/11. **Nadie** aplica migraciones viejas ni SQL a mano en Supabase: las carpetas `supabase/migrations_archive/` son solo registro, y una de ellas borra todas las tablas. Todo cambio de esquema lo hace Backend con migraciones nuevas ([OPERACION.md §4](OPERACION.md)).
 - **Supabase desde el frontend.** El frontend no se conecta a Supabase: las tablas no tienen permisos para `anon`/`authenticated`. Todo pasa por la API del backend.
@@ -227,7 +254,7 @@ Ver [API.md §3](api/API.md#3-post-apiv1territory). Si se adopta, avisar a Backe
 
 ---
 
-## 8. Casos de prueba sugeridos (QA)
+## 9. Casos de prueba sugeridos (QA)
 
 Usar como base la consulta `{"activity_code":"1.5.3","activity":"Alimentación en general para llevar","address":"Corrientes 2500","surface_m2":40}`:
 
@@ -239,5 +266,40 @@ Usar como base la consulta `{"activity_code":"1.5.3","activity":"Alimentación e
 | ¿Cuál es la capital de Francia? | `no_evidence` |
 | `query_run_id` inexistente | `404 QUERY_RUN_NOT_FOUND` |
 | Pregunta de 1001 caracteres | `422 VALIDATION_ERROR` |
+
+---
+
+## 10. Polígono de la parcela en el mapa
+
+**Problema.** El polígono que se ve en el mapa no es el de la parcela. `consultarTerritorioConDatos` no envía `include_geometry`, y el backend lo toma como `false`: `territory.parcel.geometry` llega en `null`. Entonces `UseAnalysisLayers.ts` dibuja `createOrientedBoxPolygon(lng, lat, 12, 22, -18)`, un rectángulo genérico de 12 × 22 m girado −18° que se presenta como "Parcela".
+
+**Backend.** Carga los polígonos oficiales (dataset *Parcelas* de BA Data, 318.046 parcelas) en PostGIS con `scripts/load_parcel_geometries.py`. Con `include_geometry: true`, `territory.parcel.geometry` trae el `MultiPolygon` real (EPSG:4326; la parcela piloto tiene 6 vértices y ~200 bytes) y `geometry_status: "cached"`. También responde `GET /api/v1/map/parcel/{smp}` (Feature GeoJSON).
+
+**Frontend:**
+1. En `features/main/actions.ts`, agregar `include_geometry: true` al payload de `/territory`.
+2. En `UseAnalysisLayers.ts`, si `parcel.geometry` es `null`, **no dibujar polígono**: mostrar solo el marcador y un texto como "Contorno de la parcela no disponible" (`geometry_status` dice por qué). Un rectángulo inventado presentado como "Parcela" contradice el requisito de no mostrar información sin respaldo.
+3. Ya se dibujan `Polygon` y `MultiPolygon`; no hace falta otro cambio.
+
+Mientras el backend no tenga los polígonos cargados, el punto 1 no rompe nada: `geometry` sigue en `null`.
+
+---
+
+## 11. Rubro ambiguo: "cafetería"
+
+Una cafetería puede ser **1.5**, "Alimentación en general y gastronomía", con consumo en el local: Declaración Responsable **Con Plano**, con profesional responsable. O puede ser **1.5.3**, "Alimentación en general para llevar": Declaración Responsable **Exprés**, gratuita, en TAD. El backend ya no elige por la persona:
+
+| Texto | `activity` en la respuesta |
+|---|---|
+| "Quiero abrir una cafetería en …" o "un café en …" | `status: "ambiguous"`, `candidates: [1.5, 1.5.3]`; respuesta `needs_activity_confirmation`, todavía sin trámite |
+| "… cafetería para llevar …" o "café take away" | `code: "1.5.3"` → `DDRR_E` (exprés) |
+| "… cafetería con mesas …" o "con consumo en el local" | `code: "1.5"` → `DDRR_CP` (con plano) |
+
+**Qué hacer:**
+1. Con `activity.status === "ambiguous"`, preguntar "¿Vas a tener mesas para consumir en el local o solo venta para llevar?" con los dos `candidates`.
+2. Reenviar `/territory` con el `activity_code` elegido.
+
+**Condiciones de la vía (nuevo en 0.4.1).** Cada variante de `procedures.items[].variantes[]` trae `eligibility.checks[]`. Mostrar los `not_met` como bloqueo (por ejemplo "250 m² supera el máximo de 200 m² de la vía exprés": el estado es `partial`), los `unknown` y `needs_review` como "a verificar", y los `self_check` como lista de control para la persona (entrepiso, accesibilidad, tipo de ubicación). Si la consulta en texto libre dice "de 40 m2", la superficie ya viene en `query.parameters.surface_m2`: no hace falta extraerla en el frontend.
+
+Un rubro reconocido por alias provisional (por ejemplo "cafetería para llevar") también pide confirmación: reenviar con `activity_code`, porque `confirm_activity: true` no alcanza para un alias provisional. La ubicación y la vista previa de compatibilidad ya vienen calculadas en la primera respuesta.
 
 Dudas: canal de Backend. Cualquier error, adjuntar el `request_id`.

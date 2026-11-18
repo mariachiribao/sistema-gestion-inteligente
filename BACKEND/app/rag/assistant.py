@@ -29,6 +29,7 @@ from app.rag.prompting import (
     SYSTEM_PROMPT,
     build_case_context,
     build_messages,
+    case_notice,
     fragments_sent,
     retrieval_query,
 )
@@ -115,7 +116,11 @@ class AssistantService:
                 parent["id"], self.settings.assistant_max_history
             ):
                 history += [ChatMessage("user", previous_question), ChatMessage("assistant", previous_answer)]
-        history = history[-self.settings.assistant_max_history:]
+        # Las citas de respuestas previas remiten a otros fragmentos: no se reenvían al modelo.
+        history = [
+            ChatMessage(m.role, cites.strip_markers(m.content)) if m.role == "assistant" else m
+            for m in history[-self.settings.assistant_max_history:]
+        ]
 
         case_sources = [s for s in parent_response.get("sources") or [] if isinstance(s, dict)]
         result, chat_model_id, embedding_model_id, usage = await self._run(question, history, case, case_sources)
@@ -146,7 +151,7 @@ class AssistantService:
 
         # 1. Recuperación
         try:
-            vector = await self.embeddings.embed_query(retrieval_query(question, history))
+            vector = await self.embeddings.embed_query(retrieval_query(question, history, case))
         except AIQuotaError as error:
             return (AssistantResult("unavailable", QUOTA_MESSAGE, warnings=["AI_QUOTA_EXHAUSTED"],
                                     retry_after_seconds=error.retry_after_seconds), None, embedding_model_id, None)
@@ -211,6 +216,11 @@ class AssistantService:
             result = AssistantResult("unsupported", UNSUPPORTED_MESSAGE, model=reply.model,
                                      warnings=[*warnings, "ASSISTANT_ANSWER_WITHOUT_CITATIONS"])
             usage["unsupported_answer"] = check.text  # auditoría interna; no se devuelve al usuario
+        notice = case_notice(case) if result.status == "ok" else None
+        if notice:
+            warning, text = notice
+            result.answer = f"{text}\n\n{result.answer}"
+            result.warnings.append(warning)
         result.retrieved = relevant
         result.candidates = chunks
         result.top_similarity = top_similarity

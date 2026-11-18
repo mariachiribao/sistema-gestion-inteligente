@@ -13,7 +13,7 @@ from app.integrations.ai.base import AIProviderError, AIQuotaError, ChatMessage,
 from app.rag import citations as cites
 from app.rag.assistant import AssistantService, QueryRunNotFoundError
 from app.rag.markdown_chunker import parse_corpus
-from app.rag.prompting import build_case_context, build_messages, retrieval_query
+from app.rag.prompting import SYSTEM_PROMPT, build_case_context, build_messages, is_generic_question, retrieval_query
 from app.repositories.rag import RetrievedChunk
 
 CORPUS = Path(__file__).resolve().parents[2] / "DATA" / "corpus" / "corpus_unificado_cafeteria_para_llevar.md"
@@ -155,6 +155,44 @@ def test_retrieval_query_adds_previous_question_only_for_short_follow_ups():
     assert retrieval_query("¿Y cuánto dura?", history) == "¿Y cuánto dura? | ¿Necesito el carnet de manipulador?"
     long_question = "¿Qué condiciones tiene que cumplir el local para poder hacer la habilitación exprés en CABA?"
     assert retrieval_query(long_question, history) == long_question
+
+
+def test_generic_question_adds_case_topic_to_retrieval_only_when_it_has_no_topic_words():
+    case = build_case_context(PARENT)
+    query = retrieval_query("¿Qué tengo que hacer?", [], case)
+    assert query.startswith("¿Qué tengo que hacer? | habilitación de actividad comercial")
+    assert "Alimentación en general para llevar" in query and "Exprés" in query
+    assert is_generic_question("¿Por dónde empiezo?") and is_generic_question("¿Qué necesito?")
+    # Con palabras de tema (también las de fuera de alcance) no se agrega nada.
+    for question in ("¿Cuál es la capital de Francia?", "Hola", "¿Qué documentación necesito?"):
+        assert not is_generic_question(question)
+        assert retrieval_query(question, [], case) == question
+    assert not is_generic_question("¿?")
+
+
+def test_case_context_includes_active_indicators_and_requirement_titles():
+    parent = {
+        **PARENT,
+        "territory": {**PARENT["territory"], "urbanism": {
+            "mixturas": [4], "special_districts": [],
+            "indicators": {"catalogado": 2, "rh": False, "ensanche": False, "lep": True},
+        }},
+        "procedures": {"items": [{"name": "Habilitación", "requisitos": [
+            {"title": "Usuario miBA nivel 3", "conditional": False},
+            {"title": "Certificado de sobrecarga", "conditional": True},
+        ]}]},
+    }
+    context = build_case_context(parent)
+    assert context["indicadores_urbanisticos"] == {"catalogado": 2, "lep": True}
+    assert context["procedimientos"] == [{"nombre": "Habilitación", "requisitos": [
+        "Usuario miBA nivel 3", "Certificado de sobrecarga (si corresponde)"]}]
+    # Sin indicadores activos la clave no aparece.
+    assert "indicadores_urbanisticos" not in build_case_context(PARENT)
+
+
+def test_system_prompt_sets_response_structure_and_plain_text():
+    assert "Tu situación:" in SYSTEM_PROMPT and "Documentación:" in SYSTEM_PROMPT
+    assert "sin negritas" in SYSTEM_PROMPT
 
 
 def test_prompt_marks_question_and_fragments_as_data():
@@ -307,6 +345,16 @@ def test_conversation_comes_from_the_server():
     roles = [m.role for m in llm.last_messages]
     assert roles == ["user", "assistant", "user"]
     assert llm.last_messages[0].content == "¿Necesito el carnet?"
+    # Las citas de la respuesta previa remiten a otros fragmentos: no se reenvían.
+    assert llm.last_messages[1].content == "Sí, el personal necesita el carnet."
+
+
+def test_strip_markers_removes_fragment_and_case_citations():
+    assert cites.strip_markers("Se tramita en TAD [1][3]. Tu rubro es 1.5.3 [caso].") == (
+        "Se tramita en TAD. Tu rubro es 1.5.3."
+    )
+    assert cites.strip_markers("Ver [ 2, 4 ] y listo") == "Ver y listo"
+    assert cites.strip_markers("Sin citas.") == "Sin citas."
 
 
 def test_daily_llm_budget_blocks_generation_but_not_no_evidence():
@@ -335,3 +383,17 @@ def test_personal_data_is_redacted_before_ai_and_storage():
     assert "PERSONAL_DATA_REDACTED" in result.warnings
     sent = embeddings.texts[0] + " ".join(m.content for m in llm.last_messages) + runs.recorded[0]["question"]
     assert "30.123.456" not in sent and "ana@mail.com" not in sent and "[número]" in sent
+
+
+def test_case_context_with_ambiguous_activity_is_not_presented_as_confirmed():
+    parent = {**PARENT, "activity": {
+        "status": "ambiguous", "input": "cafetería",
+        "candidates": [{"code": "1.5", "name": "Alimentación en general y gastronomía"},
+                       {"code": "1.5.3", "name": "Alimentación en general para llevar"}],
+    }}
+    rubro = build_case_context(parent)["rubro"]
+    assert "confirmado" not in rubro and rubro["estado"].startswith("sin elegir")
+    assert [c["codigo"] for c in rubro["candidatos"]] == ["1.5", "1.5.3"]
+    # Rubro reconocido por alias provisional: pendiente de confirmación.
+    pending = {**PARENT, "activity": {"code": "1.5.3", "name": "x", "confirmation_required": True}}
+    assert build_case_context(pending)["rubro"]["confirmado"] is False

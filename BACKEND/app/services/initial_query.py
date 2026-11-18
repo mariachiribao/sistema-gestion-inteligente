@@ -63,6 +63,29 @@ def extract_address(text: str) -> str | None:
     return None
 
 
+# Superficie solo con unidad explícita de área: "40 m2", "40m²", "120 mts2", "80 metros cuadrados".
+# "40 metros" a secas no se toma (podría ser frente o ancho de calle).
+_SURFACE_PATTERN = re.compile(
+    r"(?<![\d.,])(?P<value>\d{1,7}(?:[.,]\d{1,2})?)\s*"
+    r"(?:m2|m²|mt2|mts2|mts²|mt²|metros?\s*cuadrados?|metros?2)(?![a-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def extract_surface_m2(text: str) -> float | None:
+    """Superficie del local mencionada con unidad de área; None si no hay o si hay valores distintos.
+
+    Con dos superficies distintas ("50 m2 de salón y 20 m2 de depósito") no se elige ni se
+    suma: queda sin dato y la compatibilidad lo marca como faltante.
+    """
+    values = {
+        float(match.group("value").replace(",", "."))
+        for match in _SURFACE_PATTERN.finditer(text or "")
+    }
+    values = {value for value in values if 0 < value <= 1_000_000}
+    return values.pop() if len(values) == 1 else None
+
+
 def build_request_context(
     *,
     query: str,

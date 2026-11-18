@@ -66,6 +66,17 @@ def validate_citations(answer: str, fragment_count: int) -> CitationCheck:
     return CitationCheck(text=text, cited_fragments=cited, cites_case=cites_case, invalid_markers=invalid)
 
 
+def strip_markers(text: str) -> str:
+    """Quita las marcas [n] / [caso] de una respuesta previa antes de reenviarla como historial.
+
+    Los números remiten a los fragmentos de ESA pregunta: en la siguiente, [2] sería otro
+    fragmento y el modelo podría copiar una cita que la validación aceptaría por error.
+    """
+    text = _MARKER.sub("", text)
+    text = re.sub(r"[ \t]+([.,;:])", r"\1", text)
+    return re.sub(r"[ \t]{2,}", " ", text).strip()
+
+
 def declares_no_evidence(answer: str) -> bool:
     return bool(_NO_EVIDENCE.search(answer))
 

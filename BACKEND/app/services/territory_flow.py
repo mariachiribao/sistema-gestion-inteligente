@@ -13,8 +13,9 @@ from app.repositories.activity_tramite_mappings import ActivityTramiteMappingRep
 from app.repositories.queries import QueryRepository
 from app.repositories.sources import SourceRepository
 from app.services.geocoding import GeocodingService
-from app.services.initial_query import build_request_context, extract_address
+from app.services.initial_query import build_request_context, extract_address, extract_surface_m2
 from app.services.input_interpreter import InputInterpreterError, InputInterpreterService
+from app.services.procedure_eligibility import annotate_procedures
 from app.services.procedures import ProcedureService
 from app.services.territory import TerritoryService
 from app.services.urban_evaluation import UrbanEvaluationService
@@ -101,6 +102,12 @@ class TerritoryFlowService:
         ai_address_applied = False
         ai_parameter_fields: list[str] = []
         deterministic_address = extract_address(question)
+        # Superficie: explícita > patrón con unidad de área en el texto > intérprete de IA.
+        pattern_parameter_fields: list[str] = []
+        if surface_m2 is None and question:
+            surface_m2 = extract_surface_m2(question)
+            if surface_m2 is not None:
+                pattern_parameter_fields.append("surface_m2")
         deterministic_query_activity: dict[str, Any] | None = None
         possible_compound_activity = False
         if question and not explicit_activity and not activity_code:
@@ -358,6 +365,7 @@ class TerritoryFlowService:
                     "street_width_m": street_width_m,
                     "frontage_m": frontage_m,
                     "include_geometry": include_geometry,
+                    "extracted_by_pattern": pattern_parameter_fields,
                     "extracted_by_ai": ai_parameter_fields,
                 },
             },
@@ -578,6 +586,12 @@ class TerritoryFlowService:
             base["compatibility"] = compatibility
             if compatibility.get("status") == "insufficient_data":
                 base["warnings"].append("URBAN_COMPATIBILITY_INSUFFICIENT_DATA")
+            # Condiciones de la variante de trámite (p. ej. exprés ≤ 200 m², edificio no catalogado).
+            base["warnings"].extend(annotate_procedures(procedures, surface_m2=surface_m2, urban_rule=urban_rule))
+            variant_not_eligible = [
+                variant for procedure in procedures for variant in procedure.get("variantes") or []
+                if (variant.get("eligibility") or {}).get("status") == "not_eligible"
+            ]
 
             if not user_confirmed:
                 base["status"] = "needs_activity_confirmation"
@@ -607,8 +621,18 @@ class TerritoryFlowService:
                     and not (include_geometry and not (parcel or {}).get("geometry"))
                     # Un candidato próximo exige confirmación explícita.
                     and (parcel or {}).get("match_method") != "postgis_nearest_within_threshold"
+                    # La vía que indica el Anexo II no aplica a este caso (p. ej. supera 200 m²).
+                    and not variant_not_eligible
                 )
                 base["status"] = "resolved" if required_ok else "partial"
+            if variant_not_eligible:
+                names = ", ".join(sorted({str(v.get("name") or v.get("code")) for v in variant_not_eligible}))
+                eligibility_action = (
+                    f"El caso no cumple las condiciones de: {names} (ver procedures.items[].variantes[].eligibility). "
+                    "Consultar con la AGC el trámite que corresponde."
+                )
+                previous_action = base.get("next_action")
+                base["next_action"] = f"{previous_action} {eligibility_action}" if previous_action else eligibility_action
         if not base["sources"]:
             all_source_ids = self._collect_source_ids(activity or {}, location, parcel, urban_rule, land_use, mapping, procedures, base.get("compatibility"))
             if ambiguous_activity:

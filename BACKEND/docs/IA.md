@@ -29,7 +29,7 @@ Variables → [OPERACION.md §2](OPERACION.md#2-configuración-variables-de-ento
 
 **Todavía no manejado (y cuándo importa):**
 1. Una cita válida no prueba que la frase sea fiel al fragmento (R2). Importa siempre; es el riesgo residual principal.
-2. El corpus cubre un solo caso, y el alias "Cafetería" apunta al rubro 1.5 y no al 1.5.3 (R4, R5). Importa al ampliar rubros.
+2. El corpus cubre un solo caso (R4). Importa al ampliar rubros. Si la persona elige 1.5 (consumo en el local), el asistente responde con fuentes de la vía exprés, que es para llevar, y la regla 5 le pide señalar la diferencia.
 3. Sin autenticación, quien tenga un `query_run_id` puede preguntar sobre esa consulta (R10). Importa antes de abrir al público.
 4. Sin política de retención de las preguntas (R9). Importa antes de abrir al público.
 5. El tope diario cuenta solo las respuestas del asistente, no las del intérprete, que usa la misma cuota (R1). Importa si se activa el intérprete con mucho tráfico.
@@ -38,6 +38,14 @@ Variables → [OPERACION.md §2](OPERACION.md#2-configuración-variables-de-ento
 ## 1. Principio
 
 **La IA no es fuente de verdad.** Los datos territoriales (rubro, parcela, compatibilidad, tipo de trámite) salen del flujo determinista. Los requisitos, pasos y normas salen de fragmentos del corpus oficial, siempre con cita. La IA interpreta texto y redacta. Sin evidencia, lo dice y no se llama al modelo.
+
+**Por qué el prompt admite solo dos entradas (`<contexto_caso>` y `<fragmentos>`).** No son dos fuentes sino dos canales, y entre los dos llevan todas las fuentes integradas:
+- el **caso** resume lo que `/territory` ya resolvió con Código Urbanístico, catastro parcelario, USIG, Res. 96/AGC/25 y la ficha del trámite;
+- los **fragmentos** salen del corpus de 12 fuentes oficiales más la guía del equipo.
+
+Lo que queda afuera es el conocimiento propio del modelo. Lo exige el requisito del MVP ("respuestas … utilizando únicamente la información proveniente de las fuentes integradas") y es lo que permite citar y verificar cada oración. Un dato nuevo se agrega al corpus o al caso, no al prompt.
+
+**Por qué Gemini no recibe la dirección ni el SMP.** El análisis territorial no lo hace la IA. `/territory` geocodifica, encuentra la parcela por SMP y evalúa el Cuadro de Usos de forma determinista. Ejemplo: Corrientes 2500 → SMP 009-028-010B → Balvanera, Comuna 3, mixtura 4 → rubro 1.5 compatible → Declaración Responsable Con Plano. Al modelo le llega el **resultado**, no los identificadores: el SMP no le agrega nada que pueda usar y, en el plan gratuito, sería un dato de ubicación precisa cedido a Google.
 
 | Pieza | Para qué | Modelo |
 |---|---|---|
@@ -75,10 +83,12 @@ DATA/corpus/corpus_unificado_cafeteria_para_llevar.md        (Markdown curado po
 ```text
 POST /assistant {query_run_id, question}
  1. Carga la consulta de /territory → contexto mínimo del caso (rubro, barrio/comuna, mixturas,
-    compatibilidad, trámite, m²; SIN dirección, SMP ni coordenadas)
+    compatibilidad, indicadores urbanísticos activos, trámite y requisitos, m²;
+    SIN dirección, SMP ni coordenadas)
  2. Redacta datos personales de la pregunta (DNI, CUIT, teléfonos, correos → [número]/[correo])
  3. Recupera la conversación previa de la base (preguntas hijas del mismo query_run, máx. 5 intercambios)
- 4. Embebe la pregunta (+ la anterior si es un seguimiento corto) → match_document_chunks (SQL)
+ 4. Embebe la pregunta (+ la anterior si es un seguimiento corto; + rubro y trámite del caso si es
+    genérica, R15) → match_document_chunks (SQL)
        vector (HNSW) ∪ texto completo (GIN, websearch_to_tsquery) → fusión RRF → top 8 de versiones vigentes
  5. ¿Similitud coseno del mejor fragmento ≥ RAG_MIN_SIMILARITY (0,68)?  no → no_evidence SIN llamar al LLM
  6. ¿Se alcanzó el tope diario (ASSISTANT_DAILY_LLM_LIMIT)?  sí → unavailable (ASSISTANT_DAILY_LIMIT_REACHED)
@@ -155,6 +165,10 @@ Con `AI_INPUT_INTERPRETER_ENABLED=true`, cuando `/territory` recibe texto libre 
 | R9a | Datos personales en la pregunta | Se redactan (DNI, CUIT, teléfonos, correos) antes de embeber, enviar a Gemini y guardar; warning `PERSONAL_DATA_REDACTED`. El contexto del caso no incluye ubicación precisa. |
 | R11 | Timeouts de Gemini (~4 % de las llamadas a flash-lite el 18/11, pedidos colgados) o arranque en frío de Render | 15 s por intento y un reintento en el último modelo de la cadena (peor caso 30 s); si igual falla, `unavailable` claro para que el frontend ofrezca reintentar. |
 | R12 | La guía del equipo domina la recuperación | Se cita como "síntesis del equipo basada en F-xx", con enlace a las fuentes oficiales; el prompt pide preferir el fragmento oficial. |
+| R14 | Citas viejas en el historial: un `[2]` de la respuesta anterior remite a otro fragmento en la pregunta actual | Se quitan las marcas `[n]`/`[caso]` de las respuestas previas antes de reenviarlas (`citations.strip_markers`). |
+| R15 | Pregunta genérica sin palabras de tema ("¿Qué tengo que hacer?", "¿Por dónde empiezo?"): antes daba `no_evidence` (producción, 19/11) | `is_generic_question`: si la pregunta tiene solo verbos y conectores genéricos, la búsqueda suma "habilitación de actividad comercial" + rubro + trámite del caso. Si tiene cualquier otra palabra, también fuera de tema ("Hola", "capital de Francia"), no se suma nada y el umbral sigue igual. Similitud 0,78 en evaluación (g01, g02). |
+| R16 | El contexto del caso no traía los indicadores urbanísticos ni los requisitos | `build_case_context` suma `indicadores_urbanisticos` (solo los activos: catalogado, APH/RH, ensanche, apertura, LEP…) y los títulos de los requisitos de cada trámite ("(si corresponde)" en los condicionales). Ninguno identifica la parcela. |
+| F1 | Respuestas generales desordenadas o con markdown que el frontend no renderiza | Regla 8 del prompt: ante preguntas generales se responde en el orden del PDF de TECBA ("Tu situación", "Trámite", "Requisitos", "Documentación", "Pasos"). Las puntuales se responden directo. Regla 9: texto plano, sin negritas ni títulos. |
 | S1 | La búsqueda no usaba índices (recorría la tabla) | Reescrita para usar HNSW y GIN; verificado con 20.000 vectores. |
 | S2 | Fragmentos de versiones reemplazadas acumulados | La ingesta los borra al cambiar la versión de una fuente. |
 
@@ -164,11 +178,12 @@ Con `AI_INPUT_INTERPRETER_ENABLED=true`, cuando `/territory` recibe texto libre 
 |---|---|---|---|
 | R2 | **Fidelidad de la cita.** El backend verifica que el fragmento citado exista y se haya entregado, no que diga exactamente lo afirmado. | El modelo podría parafrasear mal un fragmento real. No ocurrió en la evaluación (revisión manual de 30 respuestas). | Que la interfaz muestre el `fragment` citado junto a la respuesta. Verificación automática: una segunda llamada que compruebe cada oración contra su fragmento (duplica el consumo de cuota) o un modelo NLI. Evaluar periódicamente. |
 | R4 | **Corpus de un solo caso** (cafetería para llevar) | Para otros rubros se responde con normas generales o `no_evidence`; podría aplicar pasos de la vía exprés a otro rubro. | Corpus por rubro y filtro por `metadata` (la función ya acepta `p_filter`); el prompt pide señalar si el caso y el fragmento no coinciden. |
-| R5 | **Alias "Cafetería" → 1.5** (consumo en el local) cuando el corpus describe 1.5.3 (para llevar) | Respuestas que mezclan la vía exprés con un caso 1.5. | Decisión de datos D1 ([ESTADO.md §5](ESTADO.md#5-pendientes-y-deuda-conocida)). |
+| R5 | **Rubro elegido 1.5** (consumo en el local) cuando el corpus describe 1.5.3 (para llevar) | Respuestas que mezclan la vía exprés con un caso 1.5. Desde D1, "cafetería" sola ya no cae en 1.5: la persona elige entre los dos rubros. | Corpus para 1.5 (trámite con plano). Mientras tanto, la regla 5 del prompt pide señalar la diferencia. |
 | R9b | **Retención**: las preguntas (ya redactadas) se guardan sin plazo | Crecimiento de datos de usuarios sin política. | Definir retención y borrado antes de abrir al público ([SEGURIDAD.md §4](api/SEGURIDAD.md#4-antes-de-abrir-al-público-checklist)). |
 | R10 | **Sin autenticación**: quien conozca un `query_run_id` puede preguntar sobre esa consulta y continuar su conversación | Bajo impacto (sin datos personales; UUID no enumerable), pero no hay aislamiento entre usuarios. | Autenticación y asociar consultas a usuarios. |
 | R1b | **El intérprete comparte la cuota de flash-lite** y no cuenta en el tope diario | Con el intérprete activado y mucho tráfico, el chat podría quedarse sin cuota antes del tope. | Dejar margen en `ASSISTANT_DAILY_LLM_LIMIT`, o contar también al intérprete (requiere auditar sus llamadas). |
 | R13 | **`hnsw.ef_search` fijo en 40**: la búsqueda pide `RAG_TOP_K × 4` candidatos al índice | Con `RAG_TOP_K` > 10 el índice devolvería menos candidatos de los pedidos (la configuración lo impide). | Si hace falta, `ALTER DATABASE … SET hnsw.ef_search = 100` (requiere permisos de administración en Supabase) y subir el límite. |
+
 
 ## 5. Escalar
 
@@ -181,7 +196,24 @@ Con `AI_INPUT_INTERPRETER_ENABLED=true`, cuando `/territory` recibe texto libre 
 | **Idiomas o calidad** | Español solamente. | `fts` por idioma y prompt parametrizado; re-rankeo (tipo `reranker` ya previsto en `ai_models`). |
 | **Proveedores** | Gemini solamente. | Implementar los protocolos (§2.3). Cambiar el proveedor de embeddings requiere re-ingestar. |
 
-## 6. Estado
+## 6. Comparación con la IA del frontend (Groq)
+
+El frontend (`FRONTEND/app/src/features/main/actions.ts`) usa **Groq** (inferencia de modelos abiertos; no es Grok de xAI) con `qwen/qwen3.8-27b`, sin pasar por el backend.
+
+| | Frontend (Groq) | Backend (Gemini + RAG) |
+|---|---|---|
+| Qué sabe | ~10 puntos escritos a mano en el prompt | Corpus de 235 fragmentos de 12 fuentes oficiales + guía del equipo |
+| Citas | No | Sí, verificadas en el backend |
+| Fuera de alcance | Depende del modelo | `no_evidence` sin llamar al LLM |
+| Datos faltantes del caso | Los rellena con valores fijos ("Plancheta 12", "Alta Mixtura 4", compatible por defecto) | Se omiten |
+| Envía dirección y SMP | Sí | No; además redacta DNI, CUIT, teléfonos y correos |
+| Seguimiento | Una sola pregunta | Conversación guardada en el servidor |
+| Auditoría | No | `query_runs` + `query_evidence` |
+| Latencia | Muy baja: hardware LPU, sin recuperación (no medida en el proyecto) | p50 2,1 s / p95 7,6 s, con recuperación y validación |
+
+**Lo que conviene conservar del enfoque del frontend:** el **formato** de la respuesta escrito a mano (ya está en la regla 8, F1), no el contenido. Los requisitos y pasos escritos en el prompt quedan desactualizados y no se pueden citar. Si hace falta un texto curado, va al corpus (guía del equipo, `layer=guia`), que se versiona, se recupera y se cita.
+
+## 7. Estado
 
 | Ambiente | Corpus vectorizado | Migración RAG | Asistente |
 |---|---|---|---|

@@ -2,3 +2,5 @@
 # Local/no versionado: auditorías de trabajo y configuración MCP personal
 /docs/
 /.mcp.json
+# Datasets pesados descargados a mano (no entran en GitHub: >100 MB). Ver BACKEND/docs/OPERACION.md §3.3b
+/DATA/parcelas_catastrales/

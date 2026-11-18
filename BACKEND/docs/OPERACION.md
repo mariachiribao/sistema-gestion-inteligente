@@ -93,6 +93,36 @@ python scripts/ingest_corpus.py --database-url postgresql://postgres:postgres@12
 
 Lee `DATA/corpus/corpus_unificado_cafeteria_para_llevar.md`; es idempotente (re-embebe solo lo que cambió) y reanudable (guarda por lote). `--database-url` es obligatorio y, si no es local, exige `--confirm-production`. Con el plan gratuito, los 235 fragmentos tardan ~2 min (límite de 100 entradas por minuto; el script espera lo que indica Google). Para actualizar el corpus: editar el archivo en `DATA/corpus/` y volver a correr el script (primero en local).
 
+### 3.3b Polígonos de parcelas (mapa)
+
+1. Descargar a mano el dataset *Parcelas* desde <https://data.buenosaires.gob.ar/dataset/parcelas>. El portal rechaza descargas automáticas. Sirve GeoJSON, SHP o ZIP con SHP, GPKG o CSV con columna WKT. Guardarlo en `DATA/parcelas_catastrales/`, que está en `.gitignore` (son 320 MB).
+2. Cargarlo:
+
+```powershell
+pip install -r requirements-ingestion.txt
+$f = "..\DATA\parcelas_catastrales\parcelas_catastrales.shp"
+python scripts/load_parcel_geometries.py --file $f --source-version-id 2 --database-url postgresql://postgres:postgres@127.0.0.1:54322/postgres --dry-run   # ver cobertura y tamaño
+python scripts/load_parcel_geometries.py --file $f --source-version-id 2 --database-url postgresql://postgres:postgres@127.0.0.1:54322/postgres
+python scripts/load_parcel_geometries.py --file $f --source-version-id 2 --use-env-database-url --confirm-production
+```
+
+`--source-version-id 2` se usa porque el SHP del 01/07/2026 es **la misma publicación** que cargó `parcels` (`import-inicial-2026-7-7`): 318.046 filas 1 a 1, misma comuna en todas. Con una publicación nueva, omitirlo y pasar `--published-at`: el script registra una versión `ingested` aparte.
+
+Qué hace el script:
+- detecta la columna SMP y reproyecta a EPSG:4326;
+- repara las geometrías inválidas;
+- simplifica a 5 cm (`--simplify-m`): de 24,3 a 5,6 vértices por parcela en promedio, sin diferencia visible en el mapa;
+- redondea a ~1 cm;
+- vincula por SMP normalizado y omite los SMP repetidos;
+- hace upsert en `parcel_geometries`.
+
+Es idempotente. Medido en local con el dataset completo:
+- 318.046/318.046 vinculadas (100 %), en ~95 s;
+- **100 MB** de tabla más índice (sin simplificar eran 194 MB);
+- búsqueda de parcela por punto: 1,8 ms con el índice GiST.
+
+En producción la base pasa de 141 a ~241 MB de 500. Después, `/territory` con `include_geometry: true` devuelve el polígono real desde PostGIS, sin archivo ni dependencias geoespaciales en Render.
+
 ### 3.4 Correr la API
 
 ```powershell
@@ -180,6 +210,7 @@ Criterio de release: sin bugs P0/P1, ruff + unitarias + integración en verde, s
 | `scripts/audit_csv.py` | Auditar un CSV antes de ingerirlo (columnas, nulos, duplicados) | no |
 | `scripts/ingest_corpus.py --database-url <url>` | Cargar el corpus normativo y sus embeddings (§3.3) | sí |
 | `scripts/eval_rag.py --query-run-id <uuid>` | Evaluar el asistente con `tests/rag_eval.jsonl` (solo base local) | no |
+| `scripts/load_parcel_geometries.py --file <archivo> --database-url <url>` | Cargar en lote los polígonos de las parcelas (§3.3b) | sí |
 | `scripts/ingest_csv.py rus <csv> --source-version-id N` | Cargar el Relevamiento de Usos del Suelo (opcional) | sí |
 
 Los scripts que escriben se prueban primero contra Supabase local.
@@ -199,5 +230,5 @@ Los scripts que escriben se prueban primero contra Supabase local.
 | Asistente responde `no_evidence` a preguntas válidas | Revisar `top_similarity` en `query_runs.response_json` y correr `eval_rag.py`; puede ser que el corpus no cubra el tema o que el umbral esté alto. |
 | `AI_INPUT_INTERPRETER_UNAVAILABLE` o asistente `unavailable` | Buscar `gemini_call ... code=429` en los logs (cuota) y revisar AI Studio. |
 | `trace.persistence_status=stored_partial` | Revisar la advertencia devuelta y el esquema de `query_runs`/`query_evidence`. |
-| Sin polígono en el mapa | Esperado sin fuente geométrica configurada (`geometry_status=source_not_configured`). |
+| Sin polígono en el mapa | Primero, que el request lleve `include_geometry: true`. Si `geometry_status=source_not_configured`, faltan los polígonos en `parcel_geometries`: cargarlos con `load_parcel_geometries.py` (§3.3b). |
 | Texto con acentos rechazado en pruebas con curl en Windows | Codificación de la consola; usar Postman o Python. |

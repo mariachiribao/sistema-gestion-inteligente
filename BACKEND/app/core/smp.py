@@ -4,7 +4,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-_SMP_RE = re.compile(r"^\d{1,3}-[A-Z0-9]+-[A-Z0-9]+$", re.IGNORECASE)
+# La Ñ es válida en manzana y parcela: el catastro tiene 70 parcelas así (p. ej. 066-011Ñ-002).
+_SMP_RE = re.compile(r"^\d{1,3}-[A-Z0-9Ñ]+-[A-Z0-9Ñ]+$", re.IGNORECASE)
 
 
 def normalize_smp(value: Any) -> str | None:

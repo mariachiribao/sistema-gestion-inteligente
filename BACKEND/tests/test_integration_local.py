@@ -96,12 +96,45 @@ def test_territory_pilot_case_resolves_and_persists(live_client):
         assert cur.fetchone()[0] > 0
 
 
-def test_cafeteria_alias_requires_confirmation(live_client):
+def test_cafeteria_alias_is_ambiguous_between_eating_in_and_take_away(live_client):
+    # D1 (migración 20261120100000): "Cafetería" sola puede ser 1.5 (consumo en el local) o
+    # 1.5.3 (para llevar); la persona elige. Las frases específicas desempatan solas.
     response = live_client.post("/api/v1/territory", json={"activity": "Cafetería", "address": "Corrientes 2500"})
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "needs_activity_confirmation"
-    assert body["activity"]["confirmation_required"] is True
+    assert body["activity"]["status"] == "ambiguous"
+    assert sorted(c["code"] for c in body["activity"]["candidates"]) == ["1.5", "1.5.3"]
+
+    take_away = live_client.post(
+        "/api/v1/territory", json={"query": "Quiero abrir una cafetería para llevar en Corrientes 2500"}
+    ).json()
+    assert take_away["activity"]["code"] == "1.5.3"
+    assert take_away["activity"]["confirmation_required"] is True  # alias provisional: se confirma con activity_code
+    assert take_away["procedure_type_mapping"]["procedure_type_code"] == "DDRR_E"
+
+
+def test_surface_in_free_text_is_used_without_ai(live_client):
+    body = live_client.post(
+        "/api/v1/territory",
+        json={"query": "Quiero abrir una cafetería para llevar de 40 m2 en Corrientes 2500"},
+    ).json()
+    parameters = body["query"]["parameters"]
+    assert parameters["surface_m2"] == 40 and parameters["extracted_by_pattern"] == ["surface_m2"]
+    assert body["compatibility"]["inputs"]["surface_m2"] == 40
+
+
+def test_parcel_geometry_is_served_from_postgis(live_client):
+    # Requiere los polígonos cargados con scripts/load_parcel_geometries.py.
+    body = live_client.post(
+        "/api/v1/territory",
+        json={"activity_code": "1.5.3", "address": "Corrientes 2500", "include_geometry": True},
+    ).json()
+    parcel = body["territory"]["parcel"]
+    if parcel.get("geometry_status") == "source_not_configured":
+        pytest.skip("parcel_geometries vacía en la base local")
+    assert parcel["geometry_status"] == "cached"
+    assert parcel["geometry"]["type"] == "MultiPolygon"
 
 
 @pytest.mark.skipif(not settings.gemini_key(), reason="requiere GEMINI_API_KEY (una llamada de embedding)")
