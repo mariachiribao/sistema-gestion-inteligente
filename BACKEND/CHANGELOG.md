@@ -20,7 +20,19 @@ Formato: una sección por versión, de la más reciente a la más antigua. Estad
 - Modelo por defecto `gemini-3.5-flash-lite`; embeddings `gemini-embedding-2` (1024).
 - Intérprete de entrada migrado a Gemini. Se retiran Ollama, `QueryService` y el RAG heredado.
 
+**Asistente con RAG**
+- `POST /api/v1/assistant`: preguntas de seguimiento sobre una consulta de `/territory`, respondidas solo con el contexto del caso y fragmentos del corpus normativo, con citas `[n]`/`[caso]` validadas en el backend. Estados `ok`, `no_evidence` (sin llamar al LLM), `unsupported` y `unavailable`.
+- Migración `20261119100000_rag_corpus_hybrid_search`: `match_document_chunks` (vector + texto completo sin acentos, RRF), `fts`, `metadata` y `content_hash` en fragmentos, `sources.display_code`/`related_source_id` y `query_runs.parent_query_run_id`.
+- Corpus en `DATA/corpus/` (12 fuentes oficiales + guía del equipo, 235 fragmentos); `scripts/ingest_corpus.py` idempotente y reanudable.
+- Umbral de evidencia por similitud coseno (`RAG_MIN_SIMILARITY = 0.68`, reemplaza a `RAG_MIN_SCORE`), calibrado con la evaluación.
+- Evaluación: `tests/rag_eval.jsonl` (38 preguntas) + `scripts/eval_rag.py`. Con flash-lite: recall@8 100 %, 30/31 respuestas con cita válida, 7/7 fuera de alcance como `no_evidence`.
+- IA: un 429 de embeddings espera el `retryDelay` indicado por Google; en el chat un 429 nunca se reintenta, y un timeout o 5xx pasa al siguiente modelo o, en el último, se reintenta una sola vez (timeout de 15 s; peor caso 30 s).
+- Búsqueda: `match_document_chunks` usa los índices HNSW y GIN (antes, un CTE materializado recorría la tabla); verificado con 20.000 vectores (1,7 ms).
+- Protecciones: conversación guardada en el servidor (el historial del cliente se ignora), redacción de datos personales (DNI, CUIT, teléfonos, correos) antes de la IA y de la base, tope diario de respuestas del LLM (`ASSISTANT_DAILY_LLM_LIMIT`), `/ready` informa `assistant_corpus`, la ingesta borra fragmentos de versiones reemplazadas y `RAG_TOP_K` ≤ 10.
+- `docs/IA.md`: guía de la capa de IA (funcionamiento, operación, riesgos manejados y pendientes, escalado); `docs/sql/diagnostico.sql` sección D para monitorear el asistente y recalibrar el umbral.
+
 **Calidad y operación**
+- CI: el fixture de tests ya no depende de detalles internos de FastAPI/Starlette (fallaba con FastAPI 0.163).
 - Tests recuperados y nuevos (contrato HTTP, rate limit, proveedor, intérprete, integración contra Supabase local); `pyproject.toml` (ruff + pytest); workflow de CI.
 - `.env.example` nuevo; `render.yaml` actualizado; `docker-compose.yml` eliminado; `.dockerignore` excluye `node_modules`, tests y docs.
 - Documentación reorganizada en `README.md` + 5 documentos en `docs/`.

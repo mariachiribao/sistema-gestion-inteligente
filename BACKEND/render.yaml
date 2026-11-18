@@ -27,7 +27,7 @@ services:
       - key: GEMINI_EXTRACT_MODEL
         value: gemini-3.5-flash-lite
       - key: AI_CHAT_TIMEOUT_SECONDS
-        value: "20"
+        value: "15"
       - key: AI_INPUT_INTERPRETER_ENABLED
         value: "false"
       - key: AI_INPUT_INTERPRETER_TIMEOUT_SECONDS
@@ -38,8 +38,12 @@ services:
         value: gemini-embedding-2
       - key: EMBEDDING_DIMENSION
         value: "1024"
+      # Corpus ingerido y embebido en producción el 18/11/2026 (ver docs/IA.md §6).
       - key: RAG_ENABLED
-        value: "false"
+        value: "true"
+      # Tope diario de respuestas del LLM (la cuota del plan gratuito es del proyecto).
+      - key: ASSISTANT_DAILY_LLM_LIMIT
+        value: "200"
       - key: DATABASE_URL
         sync: false
       - key: DB_MIN_SIZE

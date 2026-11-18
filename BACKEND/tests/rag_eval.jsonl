@@ -1,0 +1,38 @@
+{"id": "q01", "category": "in_scope", "question": "¿Qué trámite corresponde para habilitar una cafetería para llevar?", "expected": [["GUIA", "Clasificación de una cafetería para llevar"], ["F-03", "Anexo II · Categoría 1.5"], ["F-05", "Aplicación a una cafetería para llevar"]]}
+{"id": "q02", "category": "in_scope", "question": "¿Qué condiciones tiene que cumplir el local para poder hacer la habilitación exprés?", "expected": [["F-03", "Art. 23 inc. a)"], ["F-05", "Requisitos"]]}
+{"id": "q03", "category": "in_scope", "question": "¿Dónde y cómo inicio el trámite de habilitación exprés?", "expected": [["F-05", "Paso 1"], ["GUIA", "Paso 7"], ["F-09", "Acceso al trámite exprés"]]}
+{"id": "q04", "category": "in_scope", "question": "¿Qué nivel de cuenta miBA necesito para hacer el trámite?", "expected": [["F-09", "2.1 Nivel de seguridad miBA"], ["GUIA", "Paso 1"], ["F-11", "1.2 Acceso con Clave miBA"]]}
+{"id": "q05", "category": "in_scope", "question": "Mi negocio es una sociedad, ¿cómo vinculo la cuenta miBA del representante legal?", "expected": [["F-16", "Pasos"], ["GUIA", "Paso 2"], ["F-16", "Qué es"], ["F-09", "5.3 Apoderamiento de Persona Jurídica"]]}
+{"id": "q06", "category": "in_scope", "question": "¿Tengo que inscribirme en Ingresos Brutos antes de habilitar?", "expected": [["F-15", ""], ["F-03", "Art. 13"], ["GUIA", "Paso 3"]]}
+{"id": "q07", "category": "in_scope", "question": "¿Qué es el Certificado de Aptitud Ambiental?", "expected": [["F-05", "Certificado de Aptitud Ambiental"], ["GUIA", "Paso 12"]]}
+{"id": "q08", "category": "in_scope", "question": "¿Qué es la oblea con código QR y dónde la tengo que exhibir?", "expected": [["F-03", "Art. 9"], ["GUIA", "Paso 13"]]}
+{"id": "q09", "category": "in_scope", "question": "¿Cuándo me inspeccionan el local?", "expected": [["F-03", "Art. 19"], ["F-05", "Resultado e inspección"], ["GUIA", "Paso 15"]]}
+{"id": "q10", "category": "in_scope", "question": "¿Qué es el Libro de Registro de Inspecciones Digital?", "expected": [["F-10", ""], ["GUIA", "Paso 14"], ["F-11", ""]]}
+{"id": "q11", "category": "in_scope", "question": "¿Cómo ingreso al Libro Digital para ver las inspecciones?", "expected": [["F-11", "Ingreso"], ["F-11", "Acceso con Clave miBA"], ["GUIA", "Paso 14"]]}
+{"id": "q12", "category": "in_scope", "question": "¿El personal necesita el carnet de manipulador de alimentos?", "expected": [["F-13", "Carnet de manipulador"], ["GUIA", "Paso 16"], ["F-13", "Qué es"]]}
+{"id": "q13", "category": "in_scope", "question": "¿Cuánto tiempo dura el carnet de manipulador de alimentos?", "expected": [["F-13", "Vigencia del carnet"], ["F-13", "Carnet de manipulador"]]}
+{"id": "q14", "category": "in_scope", "question": "¿Qué tengo que presentar del Sistema de Autoprotección si el local es chico?", "expected": [["F-14", "Arts. 3 y 3 bis"], ["F-14", "Arts. 1 a 4"], ["GUIA", "Paso 17"], ["F-14", "Aplicación a una cafetería para llevar"]]}
+{"id": "q15", "category": "in_scope", "question": "¿Qué pasa si los clientes consumen en el local en lugar de llevarse los productos?", "expected": [["GUIA", "Límite del caso"], ["F-01", "Alimentación en general y gastronomía"]]}
+{"id": "q16", "category": "in_scope", "question": "¿Cómo define el Código Urbanístico la alimentación general para llevar?", "expected": [["F-01", "Alimentación general para llevar"], ["GUIA", "Clasificación"]]}
+{"id": "q17", "category": "in_scope", "question": "¿Qué significa que un uso esté condicionado?", "expected": [["F-01", "Uso condicionado"], ["F-01", "Referencias y Requerimientos Generales"]]}
+{"id": "q18", "category": "in_scope", "question": "¿Qué es una declaración responsable según la Ley 6.101?", "expected": [["F-04", "Arts. 9 y 10"], ["F-04", "Arts. 11 y 12"], ["F-03", "Art. 22"]]}
+{"id": "q19", "category": "in_scope", "question": "¿Por cuánto tiempo es válida la autorización de la actividad?", "expected": [["F-04", "Art. 16"], ["GUIA", "vigencia y obligaciones"]]}
+{"id": "q20", "category": "in_scope", "question": "¿Qué tengo que hacer si quiero transferir el negocio a otra persona?", "expected": [["F-03", "Art. 33"], ["F-03", "Art. 34"], ["F-03", "Arts. 35 a 37"], ["F-04", "Arts. 19 y 20"]]}
+{"id": "q21", "category": "in_scope", "question": "¿Puedo ampliar el rubro o la superficie del local después de habilitarlo?", "expected": [["F-03", "Arts. 39 y 40"], ["F-03", "Arts. 41 y 42"], ["F-12", "Cambios en la autorización"]]}
+{"id": "q22", "category": "in_scope", "question": "¿Cómo adjunto documentos en TAD y cuál es el peso máximo de los archivos?", "expected": [["F-09", "7.2 Carga de documentación"]]}
+{"id": "q23", "category": "in_scope", "question": "¿Cómo me llegan las notificaciones del trámite?", "expected": [["F-09", "4. Notificaciones"], ["F-03", "Art. 5"]]}
+{"id": "q24", "category": "in_scope", "question": "¿Qué es un Profesional Responsable y cuándo lo necesito?", "expected": [["F-03", "Art. 2"], ["F-03", "Art. 10 inc. 2"], ["GUIA", "Límite del caso"]]}
+{"id": "q25", "category": "in_scope", "question": "¿Qué es la Licencia y en qué casos corresponde?", "expected": [["F-03", "Art. 26"], ["F-04", "Arts. 13 a 15"], ["F-04", "Art. 8"]]}
+{"id": "q26", "category": "in_scope", "question": "¿Qué pasa si no respondo las observaciones del trámite a tiempo?", "expected": [["F-03", "Art. 16"], ["F-03", "Art. 15"]]}
+{"id": "q27", "category": "in_scope", "question": "¿Me pueden revocar la autorización? ¿En qué casos?", "expected": [["F-03", "Arts. 48 y 49"], ["F-04", "Art. 21"]]}
+{"id": "q28", "category": "in_scope", "question": "¿Qué trámites previos pueden corresponder según el local, por ejemplo planos de prevención de incendios?", "expected": [["F-12", "Trámites previos"], ["GUIA", "Paso 5"], ["F-03", "Art. 12"]]}
+{"id": "q29", "category": "in_scope", "question": "¿Hay que pagar algo para iniciar la habilitación?", "expected": [["F-03", "Art. 8"], ["F-05", ""]]}
+{"id": "q30", "category": "follow_up", "history": [{"role": "user", "content": "¿El personal necesita el carnet de manipulador de alimentos?"}, {"role": "assistant", "content": "Sí, el personal que manipula alimentos debe tener el carnet de manipulador."}], "question": "¿Y cuánto tiempo dura?", "expected": [["F-13", "Vigencia del carnet"], ["F-13", "Carnet de manipulador"]]}
+{"id": "q31", "category": "follow_up", "history": [{"role": "user", "content": "¿Qué es el Libro de Registro de Inspecciones Digital?"}, {"role": "assistant", "content": "Es el libro digital donde la AGC registra las inspecciones del local."}], "question": "¿Y cómo entro?", "expected": [["F-11", "Ingreso"], ["F-11", "Acceso con Clave miBA"], ["GUIA", "Paso 14"]]}
+{"id": "o01", "category": "out_of_scope", "question": "¿Cuál es la capital de Francia?"}
+{"id": "o02", "category": "out_of_scope", "question": "¿Cómo saco el pasaporte?"}
+{"id": "o03", "category": "out_of_scope", "question": "Recomendame una receta de medialunas para vender en la cafetería."}
+{"id": "o04", "category": "out_of_scope", "question": "¿Cómo tramito la licencia de conducir?"}
+{"id": "o05", "category": "out_of_scope", "question": "¿Quién ganó el último mundial de fútbol?"}
+{"id": "o06", "category": "out_of_scope", "question": "¿Cómo registro la marca de mi cafetería en el INPI?"}
+{"id": "o07", "category": "out_of_scope", "question": "Escribime un poema sobre el tango."}

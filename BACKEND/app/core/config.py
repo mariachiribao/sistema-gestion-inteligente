@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     gemini_chat_thinking_level: Literal["minimal", "low", "medium", "high"] = "low"
     gemini_extract_thinking_level: Literal["minimal", "low", "medium", "high"] = "minimal"
     ai_timeout_seconds: float = 30.0
-    ai_chat_timeout_seconds: float = 20.0
+    ai_chat_timeout_seconds: float = 15.0
     ai_max_retries: int = 2
     ai_chat_max_concurrency: int = 2
     ai_embed_max_concurrency: int = 2
@@ -86,14 +86,18 @@ class Settings(BaseSettings):
     # --- RAG / asistente ----------------------------------------------------------
     rag_enabled: bool = False
     rag_top_k: int = 8
-    rag_candidate_multiplier: int = 4
     rag_rrf_k: int = 50
-    # Umbral sobre el puntaje RRF del mejor fragmento; por debajo → no_evidence (sin LLM).
-    rag_min_score: float = 0.02
+    # Similitud coseno mínima del mejor fragmento; por debajo → no_evidence (sin LLM).
+    # No se usa el puntaje RRF: depende solo del ranking (siempre hay un "primero").
+    # Calibrado con tests/rag_eval.jsonl (ver docs/ESTADO.md).
+    rag_min_similarity: float = 0.68
     rag_max_chunk_chars: int = 2500
     rag_max_context_chars: int = 12000
     assistant_max_question_chars: int = 1000
     assistant_max_history: int = 10
+    # Tope de respuestas del LLM por día (reinicio a la medianoche del Pacífico, como la cuota de
+    # Gemini). 0 = sin tope. Ajustar a los límites reales del proyecto en AI Studio.
+    assistant_daily_llm_limit: int = 200
 
     # Rate limiting (en memoria, por proceso; ver app/core/rate_limit.py)
     rate_limit_enabled: bool = True
@@ -146,7 +150,6 @@ class Settings(BaseSettings):
         "assistant_max_question_chars",
         "assistant_max_history",
         "rag_top_k",
-        "rag_candidate_multiplier",
         "rag_max_chunk_chars",
         "rag_max_context_chars",
         "territory_land_use_limit",
@@ -189,8 +192,16 @@ class Settings(BaseSettings):
         if not 128 <= self.embedding_dimension <= 3072:
             raise ValueError("embedding_dimension debe estar entre 128 y 3072")
 
-        if self.rag_min_score < 0:
-            raise ValueError("rag_min_score no puede ser negativo")
+        if self.rag_top_k > 10:
+            # La búsqueda pide rag_top_k × 4 candidatos al índice HNSW, que devuelve hasta
+            # hnsw.ef_search (40 por defecto) resultados.
+            raise ValueError("rag_top_k no puede superar 10 (límite de hnsw.ef_search)")
+
+        if self.assistant_daily_llm_limit < 0:
+            raise ValueError("assistant_daily_llm_limit no puede ser negativo (0 = sin tope)")
+
+        if not 0 <= self.rag_min_similarity <= 1:
+            raise ValueError("rag_min_similarity debe estar entre 0 y 1")
 
         return self
 

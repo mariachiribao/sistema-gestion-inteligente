@@ -14,6 +14,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.integrations.ai.base import AIOutputError, AIProviderError, LLMProvider
+from app.rag.privacy import redact_personal_data
 from app.services.initial_query import extract_address
 
 logger = logging.getLogger(__name__)
@@ -122,6 +123,8 @@ class InputInterpreterService:
         clean_text = " ".join((text or "").split())
         if not clean_text:
             return self._empty_result()
+        # Al proveedor no van DNI, CUIT, teléfonos ni correos (no hacen falta para extraer el caso).
+        clean_text, _ = redact_personal_data(clean_text)
         if self.llm is None:
             raise InputInterpreterError("No hay proveedor de IA configurado.")
         try:

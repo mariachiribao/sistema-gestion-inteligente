@@ -20,9 +20,11 @@ from app.core.logging import configure_logging
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.integrations.ai.factory import build_providers
 from app.integrations.usig import USIGClient
+from app.rag.assistant import AssistantService
 from app.repositories.activity import ActivityRepository
 from app.repositories.activity_tramite_mappings import ActivityTramiteMappingRepository
 from app.repositories.queries import QueryRepository
+from app.repositories.rag import RagRepository
 from app.repositories.sources import SourceRepository
 from app.repositories.territory import TerritoryRepository
 from app.repositories.urban_uses import UrbanUseRuleRepository
@@ -106,6 +108,10 @@ async def lifespan(app: FastAPI):
             input_interpreter_enabled=settings.ai_input_interpreter_enabled and llm is not None,
             input_interpreter_timeout_seconds=settings.ai_input_interpreter_timeout_seconds,
         )
+        app.state.rag_repository = RagRepository()
+        app.state.assistant_service = AssistantService(
+            settings, llm, embeddings, rag=app.state.rag_repository
+        )
 
         yield
 
@@ -175,6 +181,7 @@ async def handle_http_exception(request: Request, exc: StarletteHTTPException) -
         "DATABASE_CORE_SCHEMA_INCOMPATIBLE": "La base de datos no tiene el esquema requerido.",
         "ENDPOINT_RETIRED": "Este endpoint fue retirado; consultá el endpoint que lo reemplaza.",
         "PARCEL_NOT_FOUND": "No se encontró la parcela solicitada.",
+        "QUERY_RUN_NOT_FOUND": "No se encontró la consulta indicada.",
     }.get(code, "No pudimos completar la solicitud.")
     return JSONResponse(status_code=exc.status_code, content=_error_payload(request, code, message, details))
 

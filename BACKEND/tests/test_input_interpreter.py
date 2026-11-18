@@ -64,3 +64,9 @@ def test_empty_text_does_not_call_the_provider():
     llm = FakeLLM()
     assert asyncio.run(InputInterpreterService(llm).interpret("   "))["activity_candidates"] == []
     assert llm.calls == []
+
+
+def test_personal_data_never_reaches_the_provider():
+    llm = FakeLLM(RawInputCandidates.model_validate({}))
+    asyncio.run(InputInterpreterService(llm).interpret("Soy Ana, DNI 30.123.456, quiero abrir un café en Corrientes 2500"))
+    assert "30.123.456" not in llm.calls[0]["user"] and "Corrientes 2500" in llm.calls[0]["user"]

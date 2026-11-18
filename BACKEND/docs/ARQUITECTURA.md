@@ -33,9 +33,9 @@ consulta (actividad + dirección, o texto libre)
   └─ auditoría → query_runs (+ query_evidence)  →  respuesta con status, warnings, sources, trace
 ```
 
-Estados de la respuesta: `needs_activity`, `needs_activity_confirmation`, `needs_address`, `partial`, `resolved` (detalle en [API.md](API.md#4-estados-del-flujo)). `resolved` es orientación informativa, no una autorización legal.
+Estados de la respuesta: `needs_activity`, `needs_activity_confirmation`, `needs_address`, `partial`, `resolved` (detalle en [API.md](API.md#5-estados-del-flujo-de-territory)). `resolved` es orientación informativa, no una autorización legal.
 
-El asistente conversacional (`POST /api/v1/assistant`, en construcción — ver [ESTADO.md](ESTADO.md)) trabaja **después** de este flujo: recibe el `query_run_id`, carga el contexto determinista guardado y responde con fragmentos recuperados y citados del corpus normativo.
+El asistente (`POST /api/v1/assistant`, ver [IA.md](IA.md)) trabaja **después** de este flujo: recibe el `query_run_id`, carga el contexto determinista guardado y responde con fragmentos recuperados y citados del corpus normativo.
 
 ## 3. Módulos
 
@@ -56,8 +56,14 @@ app/
 ├── integrations/
 │   ├── usig.py             # cliente USIG (reintentos, semáforo)
 │   └── ai/                 # base.py (protocolos), gemini.py, factory.py
+├── rag/
+│   ├── markdown_chunker.py # corpus Markdown → fuentes (tabla 0) + fragmentos con metadatos
+│   ├── prompting.py        # contexto mínimo del caso, consulta de recuperación y prompt
+│   ├── citations.py        # validación de [n]/[caso], citas y fuentes deduplicadas
+│   └── assistant.py        # AssistantService: recuperar → umbral → generar → validar → auditar
 ├── repositories/           # SQL: territory, geocoding(+cache), activity, urban_uses,
-│                           # activity_tramite_mappings, procedures, sources, queries, ai_model
+│                           # activity_tramite_mappings, procedures, sources, queries,
+│                           # ai_model, rag (match_document_chunks), assistant
 └── services/
     ├── territory_flow.py   # orquestador del flujo principal
     ├── initial_query.py    # extracción determinista de dirección desde texto libre
@@ -105,7 +111,7 @@ ai_models                                           (modelos de embeddings/chat 
 | activities / activity_use_rules | 325 / 1.300 | 4 mixturas × 325 |
 | activity_tramite_mappings | 325 | 293 tipo único, 2 condicionales, 30 sin correspondencia |
 | procedures / variants / requisitos / documentos / pasos | 2 / 4 / 19 / 7 / 12 | solo el caso piloto |
-| documents / document_chunks | 8 / 0 | el corpus se ingiere en la Fase 4 |
+| documents / document_chunks | 8 + 13 / 235 | corpus normativo: 12 fuentes oficiales + guía del equipo (en local; producción tras la promoción) |
 
 Seguridad de la base: RLS habilitado en todas las tablas de `public`, sin políticas y **sin privilegios para `anon`/`authenticated`**. El backend se conecta como `postgres` por el pooler en modo sesión. Detalle en [SEGURIDAD.md](SEGURIDAD.md).
 
@@ -143,24 +149,14 @@ Seguridad de la base: RLS habilitado en todas las tablas de `public`, sin polít
 ### 5.6 Fuentes y procedencia
 `sources` (qué) → `source_versions` (qué versión, estado `active|ingested|superseded|invalid`, fechas, checksum) → `source_resources` (URL/archivo, fecha de captura). Una sola versión `active` por fuente. Las respuestas listan en `sources` las versiones usadas por cada bloque.
 
-Fuentes integradas en el flujo: USIG, Catastro/Parcelas, Código Urbanístico (mixturas) y Cuadro de Usos 3.3, Res. 96/AGC/25 Anexo II, fichas oficiales de habilitación (GCBA/AGC). El corpus normativo para el asistente (Código Urbanístico, Res. 96/AGC/25, Ley 6.101, TAD, etc.) se carga como fuentes `corpus_f01…` en la Fase 4.
+Fuentes integradas en el flujo: USIG, Catastro/Parcelas, Código Urbanístico (mixturas) y Cuadro de Usos 3.3, Res. 96/AGC/25 Anexo II, fichas oficiales de habilitación (GCBA/AGC). Corpus normativo del asistente (`DATA/corpus/corpus_unificado_cafeteria_para_llevar.md`): 12 fuentes oficiales con código visible `F-01…F-16` (`sources.code = corpus_f01…`, `display_code = 'F-01'`), versión según la tabla 0 del corpus y fecha de captura en `source_resources.retrieved_at`. F-01, F-03 y F-05 se vinculan por `related_source_id` con `codigo_urbanistico`, `gcba_resolucion_96_agc_25` y `gcba_habilitacion_expres` para no mostrar la misma norma dos veces. La guía del equipo es `corpus_guia_sgi` (`authority_level = 'contextual'`, **no oficial**).
 
 ## 6. IA
 
-### 6.1 Proveedores (`app/integrations/ai/`)
-- `base.py`: protocolos `LLMProvider` (`generate_text`, `generate_json`) y `EmbeddingProvider` (`embed_query`, `embed_documents`). Errores: `AIProviderError`, `AIQuotaError` (429), `AIOutputError`.
-- `gemini.py` (SDK `google-genai`): timeout por intento + deadline total, backoff con jitter ante 5xx/timeout, semáforos de chat y embeddings, logs sin contenido, salida JSON por esquema pydantic.
-  - **Cadena de modelos de chat:** `GEMINI_CHAT_MODEL` + `GEMINI_CHAT_FALLBACK_MODELS`. Un fallo (timeout, 5xx, 429) pasa al siguiente modelo; un 429 nunca se reintenta en el mismo modelo. Cada respuesta informa el modelo que respondió, latencia, tokens e intentos (para auditoría).
-  - **Embeddings `gemini-embedding-2`:** sin `task_type`; la tarea va en el texto (`task: search result | query: …` para consultas, `title: … | text: …` para documentos). Lotes con un `Content` por documento (si no, se agregan en un único vector). `output_dimensionality = EMBEDDING_DIMENSION` (1024, columna `halfvec(1024)`), vectores normalizados.
-- `factory.py`: construye los proveedores desde la configuración; sin key devuelve `None` y el sistema degrada al modo determinista. Para sumar otro proveedor (p. ej. Claude) basta implementar los protocolos y registrarlo aquí.
-
-Modelos por defecto: `gemini-3.5-flash-lite` para chat y extracción (en el plan gratuito, `gemini-3.8-flash` tardó ~26 s por respuesta y devolvió `504`; medición del 17/11/2026), `gemini-embedding-2` para embeddings.
-
-### 6.2 Intérprete de entrada (opcional, `AI_INPUT_INTERPRETER_ENABLED`)
-Se invoca solo con texto libre cuando falta actividad, dirección o parámetros reconocibles de forma determinista. El modelo devuelve menciones con evidencia literal (`RawInputCandidates`, JSON por esquema); el backend descarta toda mención o evidencia que no esté en el texto, exige que los números aparezcan en la evidencia con contexto (superficie, frente, ancho) y nunca pisa un valor explícito del request. La actividad pasa igual por el catálogo y queda pendiente de confirmación si fue inferida. Ante fallo o timeout (`AI_INPUT_INTERPRETER_TIMEOUT_SECONDS`) → `AI_INPUT_INTERPRETER_UNAVAILABLE` y se sigue en modo determinista. La respuesta lo refleja en `execution.ai_stages.input_interpreter` y `query.input_interpretation`.
-
-### 6.3 Asistente con RAG (Fase 4, en construcción)
-Corpus Markdown (`DATA/corpus/`) dividido por secciones `####`, con metadatos de fuente y embebido en `document_chunks`. Búsqueda híbrida (vector + texto completo sin acentos, fusión RRF) en la función `match_document_chunks`. Sin fragmentos por encima de `RAG_MIN_SCORE` → `no_evidence` sin llamar al LLM. Las citas `[n]` se validan en el backend contra los fragmentos entregados. Diseño y avance en [ESTADO.md](ESTADO.md).
+Resumen (detalle, operación, riesgos y escalado en **[IA.md](IA.md)**):
+- Proveedores intercambiables detrás de `LLMProvider` y `EmbeddingProvider` (`app/integrations/ai/`); hoy, Google Gemini (`gemini-3.5-flash-lite` para chat y extracción, `gemini-embedding-2` de 1024 dimensiones).
+- **Intérprete de entrada** (opcional) en `/territory`: menciones con evidencia literal, validadas contra el texto y el catálogo; si falla, la consulta sigue en modo determinista.
+- **Asistente** `/assistant`: contexto mínimo del caso + redacción de datos personales + conversación guardada en el servidor → búsqueda híbrida en el corpus (`match_document_chunks`, HNSW + GIN) → umbral de similitud (sin evidencia no se llama al LLM) → tope diario → respuesta con citas `[n]`/`[caso]` validadas en el backend → auditoría como consulta hija.
 
 ## 7. Decisiones de diseño vigentes
 
@@ -170,5 +166,8 @@ Corpus Markdown (`DATA/corpus/`) dividido por secciones `####`, con metadatos de
 | RUS fuera del alcance del cálculo de compatibilidad | Es observacional; el Cuadro 3.3 es la norma. |
 | Alias provisional "Cafetería" con confirmación obligatoria | No figura como rubro canónico; se evita presentarlo como equivalencia normativa. |
 | Gemini (plan gratuito) en lugar de Ollama | Render Free no puede alojar un LLM; el plan gratuito exige minimización de datos (ver SEGURIDAD). |
+| `gemini-3.5-flash-lite` para el chat; `gemini-3.8-flash` descartado en el plan gratuito | Evaluación del 18/11/2026: flash-lite respondió 30/31 con cita válida (p50 2,1 s); 3.8-flash, 0/6 (504 a los ~28 s y cuota diaria agotada). Se puede activar en la cadena (`GEMINI_CHAT_FALLBACK_MODELS`) si se pasa a un plan pago. |
+| Umbral de evidencia por similitud coseno, no por RRF | RRF solo ordena; la similitud separa preguntas dentro y fuera del alcance (0,70–0,88 vs. 0,51–0,69). |
+| Embeddings de 1024 dimensiones | Recall@8 de 100 % en la evaluación; no hizo falta pasar a 1536. |
 | Rate limiting en memoria | Una sola instancia en Render Free; con réplicas, pasar a Redis. |
 | Baseline de migraciones desde producción | El historial previo divergía (ver [AUDITORIA_BD.md](AUDITORIA_BD.md)). |

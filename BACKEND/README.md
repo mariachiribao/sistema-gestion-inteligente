@@ -11,6 +11,7 @@ Stack: Python 3.12 · FastAPI · Supabase (PostgreSQL + PostGIS + pgvector) · G
 | Integrar el frontend: endpoints, request/response, estados, errores | [docs/API.md](docs/API.md) (+ ejemplos reales y Postman en [docs/api/](docs/api/)) |
 | Entender cómo funciona: flujo, módulos, modelo de datos, reglas, IA | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) |
 | Configurar, correr en local, migrar la base, desplegar, probar | [docs/OPERACION.md](docs/OPERACION.md) |
+| IA: intérprete, asistente con RAG, corpus, cuotas, riesgos y cómo escalar | [docs/IA.md](docs/IA.md) |
 | Seguridad, privacidad de la IA y checklist antes de abrir al público | [docs/SEGURIDAD.md](docs/SEGURIDAD.md) |
 | Qué está hecho, cumplimiento TECBA y qué falta | [docs/ESTADO.md](docs/ESTADO.md) |
 | Historial de versiones | [CHANGELOG.md](CHANGELOG.md) |

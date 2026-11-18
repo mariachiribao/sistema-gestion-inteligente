@@ -222,11 +222,11 @@ def test_quota_exhausted_fails_fast_without_retries_when_chain_is_empty():
     assert [(a.model, a.outcome) for a in info.value.attempts] == [("chat-m", "quota")]
 
 
-def test_last_model_of_chain_still_retries_transient_5xx():
+def test_last_model_of_chain_retries_transient_5xx_once():
     provider, models = make_provider(max_retries=2)
-    models.generate_responses += [api_error(503), api_error(503), text_response("ok")]
+    models.generate_responses += [api_error(503), text_response("ok")]
     assert run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")])).text == "ok"
-    assert len(models.generate_calls) == 3
+    assert len(models.generate_calls) == 2
 
 
 def test_chain_stops_on_non_retryable_client_error():
@@ -238,7 +238,7 @@ def test_chain_stops_on_non_retryable_client_error():
 
 
 def test_explicit_model_does_not_use_chain():
-    provider, models = make_provider(max_retries=1, chat_fallback_models=["m2"])
+    provider, models = make_provider(max_retries=1, chat_fallback_models=["m2"])  # explícito = último
     models.generate_responses += [api_error(503), text_response("ok")]
     result = run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")], model="otro-m"))
     assert result.model == "otro-m" and [c["model"] for c in models.generate_calls] == ["otro-m", "otro-m"]
@@ -266,3 +266,60 @@ def test_settings_parse_fallback_chain(monkeypatch):
     defaults = Settings(_env_file=None)
     assert defaults.gemini_chat_model == "gemini-3.5-flash-lite"
     assert defaults.gemini_chat_fallback_list() == []
+
+
+def test_embedding_quota_wait_honors_provider_retry_delay(monkeypatch):
+    waits = []
+
+    async def record_sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(gemini_module.asyncio, "sleep", record_sleep)
+    provider, models = make_provider(dimension=2, max_retries=2)
+    quota = genai_errors.ClientError(
+        429, {"error": {"code": 429, "message": "Please retry in 23.9s.", "status": "RESOURCE_EXHAUSTED",
+                        "details": [{"retryDelay": "23s"}]}})
+    models.embed_responses += [quota, embed_response([[1.0, 0.0]])]
+    assert run(provider.embed_query("q")) == [1.0, 0.0]
+    assert len(waits) == 1 and 23 <= waits[0] <= 26  # espera sugerida + jitter, no el backoff de 1-8 s
+
+
+def test_chat_never_waits_on_quota(monkeypatch):
+    waits = []
+
+    async def record_sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(gemini_module.asyncio, "sleep", record_sleep)
+    provider, models = make_provider(max_retries=2)
+    models.generate_responses += [api_error(429), text_response("nunca")]
+    with pytest.raises(AIQuotaError):
+        run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")]))
+    assert waits == []
+
+
+def test_chat_timeout_moves_on_in_chain_and_retries_once_on_last_model():
+    provider, models = make_provider(max_retries=2, chat_fallback_models=["m2"])
+    models.generate_responses += [asyncio.TimeoutError(), text_response("desde m2")]
+    result = run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")]))
+    assert result.model == "m2" and [c["model"] for c in models.generate_calls] == ["chat-m", "m2"]
+    assert result.attempts[0].outcome == "timeout"
+
+    provider, models = make_provider(max_retries=2)  # sin cadena: el único modelo es el último
+    models.generate_responses += [asyncio.TimeoutError(), text_response("al reintentar")]
+    assert run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")])).text == "al reintentar"
+
+    provider, models = make_provider(max_retries=2)
+    models.generate_responses += [asyncio.TimeoutError(), asyncio.TimeoutError(), text_response("nunca")]
+    with pytest.raises(AIProviderError):
+        run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")]))
+    assert len(models.generate_calls) == 2  # un solo reintento: peor caso 2 × timeout
+
+
+def test_chat_last_model_retries_once_for_504_and_503():
+    for code in (504, 503):
+        provider, models = make_provider(max_retries=2)
+        models.generate_responses += [api_error(code), api_error(code), text_response("nunca")]
+        with pytest.raises(AIProviderError):
+            run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")]))
+        assert len(models.generate_calls) == 2

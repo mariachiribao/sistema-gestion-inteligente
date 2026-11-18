@@ -53,6 +53,9 @@ Otras medidas:
 - La pregunta y los documentos van **delimitados como datos**, nunca como instrucciones (mitiga *prompt injection*); las citas `[n]` se validan en el backend; las menciones del intérprete se validan contra el texto original.
 - **Logs sin contenido:** solo modelo, código, intento y duración (`gemini_call …`); hay un test que lo verifica.
 - Un 429 (cuota agotada) no se reintenta en el mismo modelo: pasa al siguiente de la cadena o se responde "no disponible, reintentá más tarde".
+- **Redacción de datos personales:** DNI, CUIT/CUIL, teléfonos y correos se reemplazan (`[número]`, `[correo]`) antes de embeber, enviar a Gemini o guardar la pregunta, tanto en el asistente como en el intérprete.
+- **La conversación se guarda en el servidor:** el asistente no acepta historial del cliente (evita turnos del asistente falsificados).
+- **Tope diario propio** (`ASSISTANT_DAILY_LLM_LIMIT`) para que unos pocos usuarios no agoten la cuota del proyecto.
 - La interfaz debe avisar que el asistente es orientativo y que no se ingresen datos personales.
 
 ## 4. Antes de abrir al público (checklist)

@@ -102,3 +102,31 @@ def test_cafeteria_alias_requires_confirmation(live_client):
     body = response.json()
     assert body["status"] == "needs_activity_confirmation"
     assert body["activity"]["confirmation_required"] is True
+
+
+@pytest.mark.skipif(not settings.gemini_key(), reason="requiere GEMINI_API_KEY (una llamada de embedding)")
+def test_assistant_out_of_scope_question_is_no_evidence_and_audited(live_client):
+    """Pregunta fuera de alcance: no_evidence sin llamar al LLM; la corrida hija queda auditada.
+
+    Requiere el corpus ingerido en la base local (scripts/ingest_corpus.py).
+    """
+    settings.rag_enabled = True
+    territory = live_client.post(
+        "/api/v1/territory",
+        json={"activity_code": "1.5.3", "activity": "Alimentación en general para llevar", "address": "Corrientes 2500"},
+    ).json()
+    parent = territory["trace"]["query_run_id"]
+    response = live_client.post("/api/v1/assistant", json={"query_run_id": parent, "question": "¿Quién ganó el último mundial?"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "no_evidence" and body["model"] is None and body["citations"] == []
+    assert body["trace"]["persistence_status"] == "stored"
+    with psycopg.connect(settings.database_url) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT execution_mode, parent_query_run_id::text, status FROM query_runs WHERE id = %s",
+            (body["query_run_id"],),
+        )
+        assert cur.fetchone() == ("ai_assisted", parent, "partial")
+        cur.execute("SELECT count(*) FROM query_evidence WHERE query_run_id = %s AND evidence_type = %s",
+                    (body["query_run_id"], "document_chunk_retrieved"))
+        assert cur.fetchone()[0] > 0

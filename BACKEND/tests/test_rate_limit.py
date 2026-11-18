@@ -69,11 +69,8 @@ def test_tracked_keys_are_bounded():
     assert len(limiter._hits) == 3
 
 
-def test_api_returns_429_envelope_with_retry_after_and_cors(client, monkeypatch):
-    monkeypatch.setattr(
-        app.state, "rate_limiter",
-        SlidingWindowRateLimiter(limits_per_minute={"territory": 1}, default_per_minute=100),
-    )
+def test_api_returns_429_envelope_with_retry_after_and_cors(client):
+    app.state.rate_limiter = SlidingWindowRateLimiter(limits_per_minute={"territory": 1}, default_per_minute=100)
     body = {"activity": "Cafetería", "address": "Corrientes 2500"}
     origin = {"Origin": "http://localhost:3000"}
     assert client.post("/api/v1/territory", json=body, headers=origin).status_code == 200
@@ -90,9 +87,6 @@ def test_rate_limit_can_be_disabled(client, monkeypatch):
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "rate_limit_enabled", False)
-    monkeypatch.setattr(
-        app.state, "rate_limiter",
-        SlidingWindowRateLimiter(limits_per_minute={"territory": 1}, default_per_minute=1),
-    )
+    app.state.rate_limiter = SlidingWindowRateLimiter(limits_per_minute={"territory": 1}, default_per_minute=1)
     for _ in range(3):
         assert client.post("/api/v1/territory", json={"activity": "Cafetería"}).status_code == 200

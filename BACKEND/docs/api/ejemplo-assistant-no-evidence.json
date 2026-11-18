@@ -1,0 +1,16 @@
+{
+  "status": "no_evidence",
+  "answer": "No encuentro esa información en las fuentes integradas. Para consultas fuera de la habilitación de la actividad comercial, consultá el sitio oficial del Gobierno de la Ciudad.",
+  "citations": [],
+  "sources": [],
+  "warnings": [],
+  "model": null,
+  "query_run_id": "74fd688e-0c1d-4107-a028-e60326ec66e4",
+  "parent_query_run_id": "560bb9bd-b663-47cf-8367-baaf511de2d3",
+  "trace": {
+    "persistence_status": "stored",
+    "latency_ms": 375
+  },
+  "request_id": "7c4bd4ed-5e89-4505-ba83-0c27ec45d85d",
+  "generated_at": "2026-11-18T00:18:44.142203+00:00"
+}

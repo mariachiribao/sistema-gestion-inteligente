@@ -1,13 +1,12 @@
 """Fixtures compartidas.
 
-Los tests unitarios de la API no abren la base ni llaman a USIG: se reemplaza el
-`lifespan` de la app por uno que instala dobles de prueba en `app.state`.
+Los tests unitarios de la API no abren la base ni llaman a USIG: se instalan dobles
+de prueba en `app.state` y se usa TestClient sin ejecutar el lifespan.
 Los tests de integración (`-m integration`) usan Supabase local vía SGI_ENV_FILE.
 """
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
@@ -93,9 +92,32 @@ class FakeTerritoryFlow:
         return self.response
 
 
+class FakeAssistantService:
+    """Registra la llamada y devuelve un resultado fijo (o lanza la excepción indicada)."""
+
+    def __init__(self) -> None:
+        from app.rag.assistant import AssistantResult
+
+        self.calls: list[dict[str, Any]] = []
+        self.error: Exception | None = None
+        self.result = AssistantResult(
+            "ok", "Se inicia en TAD [1].",
+            citations=[{"n": 1, "chunk_id": 10, "source_code": "F-05", "title": "Ficha", "official": True}],
+            sources=[{"codes": ["corpus_f05"], "display_code": "F-05"}], model="flash-lite",
+            persistence_status="stored", latency_ms=1200,
+        )
+
+    async def answer(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
 @pytest.fixture
 def fakes():
     return {
+        "assistant": FakeAssistantService(),
         "flow": FakeTerritoryFlow(),
         "territory_repository": FakeTerritoryRepository(),
         "pool": FakePool(),
@@ -104,22 +126,35 @@ def fakes():
 
 @pytest.fixture
 def client(fakes, monkeypatch):
-    @asynccontextmanager
-    async def fake_lifespan(_app):
-        _app.state.db_pool = fakes["pool"]
-        _app.state.territory_repository = fakes["territory_repository"]
-        _app.state.territory_flow_service = fakes["flow"]
-        _app.state.source_repository = FakeSourceRepository()
-        yield
-
-    monkeypatch.setattr(app.router, "lifespan_context", fake_lifespan)
-    # Límite holgado por defecto; los tests de rate limit instalan uno propio.
-    monkeypatch.setattr(
-        app.state,
-        "rate_limiter",
-        SlidingWindowRateLimiter(limits_per_minute={}, default_per_minute=10_000),
-    )
+    # No se reemplaza el lifespan (detalle interno de FastAPI que cambia entre
+    # versiones): se instalan los dobles directamente en app.state y se usa
+    # TestClient SIN `with`, que no ejecuta los eventos de startup/shutdown.
+    # app.state se guarda y restaura a mano (no con monkeypatch): Starlette cambió
+    # entre versiones el borrado de atributos de State. Los tests pueden reasignar
+    # libremente app.state.* (p. ej. rate_limiter); el teardown deja todo como estaba.
+    replacements = {
+        "db_pool": fakes["pool"],
+        "territory_repository": fakes["territory_repository"],
+        "territory_flow_service": fakes["flow"],
+        "source_repository": FakeSourceRepository(),
+        "assistant_service": fakes["assistant"],
+        # Límite holgado por defecto; los tests de rate limit instalan uno propio.
+        "rate_limiter": SlidingWindowRateLimiter(limits_per_minute={}, default_per_minute=10_000),
+    }
+    missing = object()
+    saved = {name: getattr(app.state, name, missing) for name in replacements}
+    for name, value in replacements.items():
+        setattr(app.state, name, value)
     monkeypatch.setattr(settings, "rate_limit_enabled", True)
     monkeypatch.setattr(settings, "app_env", "local")
-    with TestClient(app) as test_client:
-        yield test_client
+    # Independiente del .env de cada desarrollador (p. ej. RAG_ENABLED=true).
+    monkeypatch.setattr(settings, "rag_enabled", False)
+    try:
+        yield TestClient(app)
+    finally:
+        for name, value in saved.items():
+            if value is missing:
+                if hasattr(app.state, name):
+                    delattr(app.state, name)
+            else:
+                setattr(app.state, name, value)

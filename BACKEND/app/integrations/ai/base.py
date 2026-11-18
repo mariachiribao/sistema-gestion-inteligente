@@ -37,8 +37,12 @@ class AIQuotaError(AIProviderError):
     modelo de la cadena o se informa "no disponible, reintentar más tarde".
     """
 
-    def __init__(self, message: str, *, status_code: int | None = 429) -> None:
+    def __init__(
+        self, message: str, *, status_code: int | None = 429, retry_after_seconds: float | None = None
+    ) -> None:
         super().__init__(message, retryable=False, status_code=status_code)
+        # Espera sugerida por el proveedor (p. ej. retryDelay de Gemini) para límites por minuto.
+        self.retry_after_seconds = retry_after_seconds
 
 
 class AIOutputError(AIProviderError):

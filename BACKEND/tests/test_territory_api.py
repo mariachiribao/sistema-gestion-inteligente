@@ -184,3 +184,31 @@ def test_known_error_codes_have_specific_messages(client, fakes, monkeypatch):
     fakes["territory_repository"].capabilities["urban_rules"] = False
     schema = client.get("/api/v1/ready").json()
     assert schema["error"]["message"] != generic
+
+
+class FakeRagRepository:
+    def __init__(self, status):
+        self.status = status
+
+    async def corpus_status(self, provider, model):
+        return self.status
+
+
+def test_ready_reports_assistant_corpus_when_rag_enabled(client, monkeypatch):
+    from app.main import app
+
+    monkeypatch.setattr(settings, "rag_enabled", True)
+    embeddings = type("E", (), {"provider_name": "gemini", "model": "emb"})()
+    saved = {name: getattr(app.state, name, None) for name in ("embeddings", "rag_repository")}
+    try:
+        app.state.embeddings = embeddings
+        app.state.rag_repository = FakeRagRepository({"chunks": 235, "embedded": 100, "ready": False})
+        body = client.get("/api/v1/ready").json()
+        assert "assistant_corpus" in body["degraded_capabilities"]
+        app.state.rag_repository = FakeRagRepository({"chunks": 235, "embedded": 235, "ready": True})
+        assert "assistant_corpus" not in client.get("/api/v1/ready").json()["degraded_capabilities"]
+        app.state.embeddings = None
+        assert "assistant_corpus" in client.get("/api/v1/ready").json()["degraded_capabilities"]
+    finally:
+        for name, value in saved.items():
+            setattr(app.state, name, value)

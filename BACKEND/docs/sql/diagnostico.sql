@@ -335,3 +335,61 @@ ORDER BY atm.procedure_type_code, atm.mapping_status;
 -- Importante: si el código corto y el canónico existen a la vez, no borrar ni renombrar
 -- filas automáticamente. Revisar si son duplicados por procedimiento, source_version_id
 -- y condiciones antes de preparar una migración de reparación.
+
+
+-- #############################################################################
+-- D. ASISTENTE (RAG): USO, CALIDAD Y CALIBRACIÓN DEL UMBRAL
+-- Requiere la migración 20261119100000. Usar para revisar el umbral
+-- RAG_MIN_SIMILARITY con preguntas reales (ver docs/IA.md §4, R3).
+-- #############################################################################
+
+-- D1. Estado del corpus: fragmentos vigentes y embebidos por fuente.
+SELECT s.display_code, s.code, count(dc.id) AS fragmentos, count(dc.embedding) AS embebidos
+FROM public.sources s
+JOIN public.source_versions sv ON sv.source_id = s.id AND sv.status IN ('active', 'ingested')
+JOIN public.source_resources sr ON sr.source_version_id = sv.id
+JOIN public.documents d ON d.source_resource_id = sr.id
+LEFT JOIN public.document_chunks dc ON dc.document_id = d.id
+WHERE s.code LIKE 'corpus\_%'
+GROUP BY 1, 2 ORDER BY 1;
+
+-- D2. Preguntas por día y estado (últimos 14 días) y consumo de LLM frente al tope diario.
+SELECT date_trunc('day', started_at AT TIME ZONE 'America/Los_Angeles')::date AS dia_pacifico,
+       response_json ->> 'status' AS estado,
+       count(*) AS preguntas,
+       count(*) FILTER (WHERE chat_model_id IS NOT NULL) AS respuestas_llm,
+       round(avg((response_json ->> 'latency_ms')::numeric)) AS latencia_media_ms
+FROM public.query_runs
+WHERE execution_mode = 'ai_assisted' AND started_at > now() - interval '14 days'
+GROUP BY 1, 2 ORDER BY 1 DESC, 2;
+
+-- D3. Distribución de similitud del mejor fragmento por estado (calibración del umbral).
+--     Si hay muchos no_evidence con similitud cercana al umbral, revisar esas preguntas.
+SELECT response_json ->> 'status' AS estado,
+       count(*) AS preguntas,
+       round(min((response_json ->> 'top_similarity')::numeric), 3) AS minima,
+       round(percentile_cont(0.1) WITHIN GROUP (ORDER BY (response_json ->> 'top_similarity')::numeric)::numeric, 3) AS p10,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY (response_json ->> 'top_similarity')::numeric)::numeric, 3) AS mediana,
+       round(max((response_json ->> 'top_similarity')::numeric), 3) AS maxima
+FROM public.query_runs
+WHERE execution_mode = 'ai_assisted' AND response_json ? 'top_similarity'
+  AND response_json ->> 'top_similarity' IS NOT NULL
+GROUP BY 1 ORDER BY 1;
+
+-- D4. Preguntas sin respuesta cerca del umbral (candidatas a ampliar el corpus o ajustar el umbral).
+SELECT started_at, round((response_json ->> 'top_similarity')::numeric, 3) AS similitud, left(question, 120) AS pregunta
+FROM public.query_runs
+WHERE execution_mode = 'ai_assisted' AND response_json ->> 'status' = 'no_evidence'
+  AND (response_json ->> 'top_similarity')::numeric BETWEEN 0.62 AND 0.68
+ORDER BY started_at DESC LIMIT 50;
+
+-- D5. Fuentes más citadas (qué partes del corpus se usan).
+SELECT s.display_code, count(*) AS citas
+FROM public.query_evidence e
+JOIN public.document_chunks dc ON dc.id = e.document_chunk_id
+JOIN public.documents d ON d.id = dc.document_id
+JOIN public.source_resources sr ON sr.id = d.source_resource_id
+JOIN public.source_versions sv ON sv.id = sr.source_version_id
+JOIN public.sources s ON s.id = sv.source_id
+WHERE e.evidence_type = 'document_chunk_cited'
+GROUP BY 1 ORDER BY 2 DESC;

@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 from app.api.sources_helper import procedure_source_ids, territory_source_ids
 from app.core.config import settings
 from app.integrations.usig import USIGClientError
+from app.rag.assistant import QueryRunNotFoundError
 from app.services.geocoding import AddressNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -157,6 +158,32 @@ class UrbanEvaluationRequest(RequestModel):
         return cleaned
 
 
+class AssistantRequest(RequestModel):
+    """Pregunta sobre una consulta de POST /territory (su trace.query_run_id).
+
+    La conversación previa se lee del servidor (preguntas anteriores sobre la misma consulta):
+    no se acepta historial del cliente, que podría falsificar turnos del asistente.
+    """
+
+    model_config = ConfigDict(
+        extra="ignore",
+        json_schema_extra={"examples": [{
+            "query_run_id": "<trace.query_run_id de /territory>",
+            "question": "¿Qué trámite tengo que hacer y dónde?",
+        }]},
+    )
+    query_run_id: uuid.UUID
+    question: str = Field(min_length=2, max_length=settings.assistant_max_question_chars)
+
+    @field_validator("question")
+    @classmethod
+    def clean_question(cls, value: str) -> str:
+        cleaned = " ".join(value.split())
+        if len(cleaned) < 2:
+            raise ValueError("La pregunta no puede estar vacía.")
+        return cleaned
+
+
 def _request_id(request: Request) -> uuid.UUID:
     return request.state.request_id
 
@@ -167,6 +194,17 @@ async def _source_versions_for_territory(request: Request, data: dict[str, Any])
     if not source_ids:
         return []
     return await request.app.state.source_repository.get_versions(source_ids)
+
+
+async def _assistant_corpus_status(request: Request, embeddings: Any) -> dict[str, Any]:
+    if embeddings is None:
+        return {"ready": False, "reason": "embedding_provider_not_configured"}
+    try:
+        status = await request.app.state.rag_repository.corpus_status(embeddings.provider_name, embeddings.model)
+    except Exception:  # noqa: BLE001 - /ready informa, no falla por una capacidad opcional
+        logger.exception("assistant corpus status failed")
+        return {"ready": False, "reason": "corpus_status_unavailable"}
+    return status
 
 
 @router.get("/health")
@@ -205,6 +243,13 @@ async def ready(request: Request) -> dict[str, Any]:
             "procedure_detail_schema", "structured_query_audit",
         )
         degraded = [name for name in optional_capabilities if not capabilities.get(name)]
+        if settings.rag_enabled:
+            # Asistente activado: el corpus debe estar cargado y con todos sus embeddings.
+            embeddings = getattr(request.app.state, "embeddings", None)
+            corpus = await _assistant_corpus_status(request, embeddings)
+            capabilities["assistant_corpus"] = corpus
+            if not corpus.get("ready"):
+                degraded.append("assistant_corpus")
         payload: dict[str, Any] = {
             "status": "ready",
             "degraded": bool(degraded),
@@ -461,6 +506,55 @@ async def query_retired() -> None:
             "reason": "POST /api/v1/queries fue retirado. Usá POST /api/v1/territory y, para preguntas, POST /api/v1/assistant.",
         },
     )
+
+
+@router.post(
+    "/assistant",
+    summary="Asistente: preguntas de seguimiento con fuentes citadas",
+    description=(
+        "Responde sobre una consulta de POST /territory usando solo el contexto determinista del caso "
+        "y fragmentos recuperados del corpus normativo, con citas validadas. Estados: ok, no_evidence "
+        "(sin respaldo: no se llama al modelo), unsupported (respuesta sin citas verificables, no se muestra) "
+        "y unavailable (IA o corpus no disponibles, o cuota agotada)."
+    ),
+    responses={
+        404: {"model": ApiErrorResponse, "description": "El query_run_id no corresponde a una consulta territorial."},
+        422: {"model": ApiErrorResponse, "description": "Pregunta vacía o demasiado larga, historial inválido."},
+        429: {"model": ApiErrorResponse, "description": "Límite de solicitudes por IP."},
+    },
+)
+async def assistant(body: AssistantRequest, request: Request) -> dict[str, Any]:
+    service = request.app.state.assistant_service
+    try:
+        result = await service.answer(
+            query_run_id=body.query_run_id,
+            question=body.question,
+            request_id=_request_id(request),
+        )
+    except QueryRunNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "QUERY_RUN_NOT_FOUND", "reason": "Usá el trace.query_run_id devuelto por POST /api/v1/territory."},
+        ) from exc
+    except Exception as exc:
+        logger.exception("Assistant failed request_id=%s", _request_id(request))
+        raise HTTPException(status_code=503, detail="assistant_unavailable") from exc
+    payload: dict[str, Any] = {
+        "status": result.status,
+        "answer": result.answer,
+        "citations": result.citations,
+        "sources": result.sources,
+        "warnings": result.warnings,
+        "model": result.model,
+        "query_run_id": str(result.query_run_id) if result.query_run_id else None,
+        "parent_query_run_id": str(body.query_run_id),
+        "trace": {"persistence_status": result.persistence_status, "latency_ms": result.latency_ms},
+        "request_id": str(_request_id(request)),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if result.retry_after_seconds:
+        payload["retry_after_seconds"] = round(result.retry_after_seconds)
+    return payload
 
 
 @router.get("/map/parcel/{smp}")
