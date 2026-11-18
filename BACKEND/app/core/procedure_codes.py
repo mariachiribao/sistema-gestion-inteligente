@@ -11,12 +11,6 @@ ANEXO_II_TO_VARIANT = {
     "LICENCIA": "LICENCIA",
 }
 
-def canonical_variant_code(code: str | None) -> str | None:
-    if not code:
-        return None
-    normalized = code.strip().upper()
-    return ANEXO_II_TO_VARIANT.get(normalized, normalized)
-
 # SQL expression for candidate.code inside ProcedureRepository. Keep in sync with
 # ANEXO_II_TO_VARIANT and cover only known aliases; unknown codes pass through and
 # therefore fail to join unless an explicit variant exists.

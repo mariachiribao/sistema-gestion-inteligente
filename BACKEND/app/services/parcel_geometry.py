@@ -67,7 +67,7 @@ class ParcelGeometryProvider:
         if not path.is_file():
             raise ParcelGeometrySourceError(f"No existe la fuente geométrica configurada: {path}")
         try:
-            import geopandas as gpd
+            import geopandas as gpd  # noqa: F401  (verifica dependencia de pyogrio)
             import pyogrio
             from shapely.geometry import mapping
             from shapely.validation import make_valid

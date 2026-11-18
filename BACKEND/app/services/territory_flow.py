@@ -10,8 +10,8 @@ from typing import Any
 
 from app.repositories.activity import ActivityRepository
 from app.repositories.activity_tramite_mappings import ActivityTramiteMappingRepository
-from app.repositories.sources import SourceRepository
 from app.repositories.queries import QueryRepository
+from app.repositories.sources import SourceRepository
 from app.services.geocoding import GeocodingService
 from app.services.initial_query import build_request_context, extract_address
 from app.services.input_interpreter import InputInterpreterError, InputInterpreterService
@@ -713,20 +713,6 @@ class TerritoryFlowService:
             self.mappings.for_activity(activity_id), self.procedures.resolve(activity_id)
         )
         return mapping, procedures
-
-    async def _source_versions(
-        self, activity: dict[str, Any], mapping: dict[str, Any], location: Any,
-        procedures: list[dict[str, Any]], other: list[dict[str, Any]],
-    ) -> list[dict[str, Any]]:
-        ids = set()
-        for value in (activity.get("source_version_id"), activity.get("alias_source_version_id"), mapping.get("source_version_id")):
-            if value is not None:
-                ids.add(int(value))
-        if location and location.source_version_id is not None:
-            ids.add(int(location.source_version_id))
-        ids.update(self._procedure_source_ids(procedures))
-        ids.update(self._dict_source_ids(other))
-        return await self.sources.get_versions(ids)
 
     def _collect_source_ids(
         self, activity: dict[str, Any], location: Any, parcel: dict[str, Any] | None,

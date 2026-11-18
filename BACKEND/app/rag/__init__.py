@@ -1,1 +1,1 @@
-"""Paquete de recuperación aumentada por generación: chunking, búsqueda y generación de respuestas."""
+"""RAG: corpus normativo, recuperación híbrida y asistente con citas."""

@@ -17,7 +17,6 @@ from psycopg_pool import AsyncConnectionPool, ConnectionPool
 
 from app.core.config import settings
 
-
 _async_pool: AsyncConnectionPool | None = None
 _sync_pool: ConnectionPool | None = None
 

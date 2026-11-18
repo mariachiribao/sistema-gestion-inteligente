@@ -6,14 +6,15 @@ ser validados por el flujo determinístico contra el catálogo y los servicios e
 """
 from __future__ import annotations
 
-import json
 import logging
 import re
 import unicodedata
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
+from app.integrations.ai.base import AIOutputError, AIProviderError, LLMProvider
+from app.rag.privacy import redact_personal_data
 from app.services.initial_query import extract_address
 
 logger = logging.getLogger(__name__)
@@ -109,24 +110,34 @@ class InputInterpreterError(RuntimeError):
 
 
 class InputInterpreterService:
-    def __init__(self, ollama_client: Any) -> None:
-        self.ollama = ollama_client
+    """Extrae menciones con un LLMProvider (salida JSON por esquema) y las valida contra el texto.
+
+    Solo se envía al proveedor el texto de la consulta (sin request_id ni otros datos).
+    """
+
+    def __init__(self, llm: LLMProvider | None, *, model: str | None = None) -> None:
+        self.llm = llm
+        self.model = model
 
     async def interpret(self, text: str) -> dict[str, Any]:
         clean_text = " ".join((text or "").split())
         if not clean_text:
             return self._empty_result()
+        # Al proveedor no van DNI, CUIT, teléfonos ni correos (no hacen falta para extraer el caso).
+        clean_text, _ = redact_personal_data(clean_text)
+        if self.llm is None:
+            raise InputInterpreterError("No hay proveedor de IA configurado.")
         try:
-            if hasattr(self.ollama, "chat_json"):
-                raw_response = await self.ollama.chat_json(_SYSTEM_PROMPT, clean_text)
-            else:
-                raw_response = await self.ollama.chat(_SYSTEM_PROMPT, clean_text)
-            parsed = self._parse_json(raw_response)
-            raw = RawInputCandidates.model_validate(parsed)
-        except (ValueError, TypeError, ValidationError, json.JSONDecodeError) as exc:
+            raw = await self.llm.generate_json(
+                system=_SYSTEM_PROMPT,
+                user=clean_text,
+                schema=RawInputCandidates,
+                model=self.model,
+            )
+        except AIOutputError as exc:
             raise InputInterpreterError("La salida del intérprete no cumplió el contrato JSON.") from exc
-        except Exception as exc:
-            # Do not log the user's raw query; it may contain personal or business data.
+        except AIProviderError as exc:
+            # No se loguea la consulta: puede contener datos personales o del negocio.
             logger.warning("El intérprete de entrada no está disponible (%s).", type(exc).__name__)
             raise InputInterpreterError("El servicio de interpretación no está disponible.") from exc
 
@@ -181,20 +192,6 @@ class InputInterpreterService:
             **numbers,
             "rejected_candidate_count": rejected,
         }
-
-    @staticmethod
-    def _parse_json(value: str) -> dict[str, Any]:
-        text = (value or "").strip()
-        if text.startswith("```json"):
-            text = text[7:]
-        elif text.startswith("```"):
-            text = text[3:]
-        if text.endswith("```"):
-            text = text[:-3]
-        parsed = json.loads(text.strip())
-        if not isinstance(parsed, dict):
-            raise ValueError("Se esperaba un objeto JSON.")
-        return parsed
 
     @staticmethod
     def _empty_result() -> dict[str, Any]:

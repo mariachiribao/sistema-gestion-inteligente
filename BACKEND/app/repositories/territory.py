@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import re
 from typing import TYPE_CHECKING, Any
 
 from app.core.config import settings
@@ -63,7 +62,6 @@ class TerritoryRepository:
         direct_geometry = bool({"geometry", "geom"} & parcel_cols)
         cache_geometry = bool({"geometry", "geom"} & cache_cols) and bool({"parcel_id", "smp"} & cache_cols)
         barrios_cols = schema.get("barrios", set())
-        comunas_cols = schema.get("comunas", set())
         has_barrio_name = ("barrio_id" in parcel_cols and {"id", "name"} <= barrios_cols) or "barrio" in parcel_cols
         has_comuna = (
             "comuna" in parcel_cols
@@ -344,7 +342,7 @@ class TerritoryRepository:
         return None
 
     @classmethod
-    def _geometry_join(cls, schema: dict[str, set[str]], source: dict[str, str] | None, *, require: bool) -> tuple[str, str]:
+    def _geometry_join(cls, schema: dict[str, set[str]], source: dict[str, str] | None) -> tuple[str, str]:
         if source is None:
             return "", "NULL::geometry"
         if source["table"] == "parcels":
@@ -552,7 +550,7 @@ class TerritoryRepository:
         parcel_cols = schema.get("parcels", set())
         source = self._geometry_source(schema)
         if include_geometry or require_geometry:
-            join_sql, geometry_expr = self._geometry_join(schema, source, require=require_geometry)
+            join_sql, geometry_expr = self._geometry_join(schema, source)
         else:
             # El contrato incluye la versión de la geometría aunque no se serialice;
             # esta consulta lateral recupera solo el ID de versión, no el polígono.

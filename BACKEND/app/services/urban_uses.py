@@ -1,7 +1,7 @@
 """Reglas determinísticas del Cuadro de Usos N.º 3.3.
 
 Este módulo separa dos responsabilidades:
-- interpretar el valor publicado por el Cuadro 3.3 en un modelo consultable;
+- evaluar una regla ya interpretada (los valores del Cuadro 3.3 se normalizan en la ingesta);
 - evaluar preliminarmente una actividad contra una o más Áreas de Mixtura.
 
 La evaluación es orientativa y conserva el valor original para trazabilidad.
@@ -9,9 +9,6 @@ La evaluación es orientativa y conserva el valor original para trazabilidad.
 
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
 from typing import Any
 
 STATUS_RANK = {
@@ -20,99 +17,6 @@ STATUS_RANK = {
     "conditional": 2,
     "compatible": 3,
 }
-
-
-@dataclass(frozen=True, slots=True)
-class ParsedUseRule:
-    raw_value: str
-    status: str
-    max_surface_m2: Decimal | None = None
-    exceeds_max_requires_council: bool = False
-    requires_street_width_min_m: Decimal | None = None
-    requires_frontage_min_m: Decimal | None = None
-    requires_frontage_max_m: Decimal | None = None
-    min_surface_m2: Decimal | None = None
-    special_condition: str | None = None
-
-
-def _decimal(value: str) -> Decimal | None:
-    try:
-        return Decimal(value)
-    except (InvalidOperation, ValueError):
-        return None
-
-
-def parse_use_rule(raw_value: str) -> ParsedUseRule:
-    raw = (raw_value or "").strip().upper()
-
-    if raw == "SI":
-        return ParsedUseRule(raw, "compatible")
-    if raw in {"NO", "NPC"}:
-        return ParsedUseRule(raw, "not_compatible")
-    if raw == "C":
-        return ParsedUseRule(raw, "council_review", special_condition="Requiere evaluación del Consejo.")
-    if raw == "SCPC":
-        return ParsedUseRule(
-            raw,
-            "conditional",
-            special_condition="Solo depósitos de las clases permitidas según el Cuadro 3.13.1.5.",
-        )
-    if raw == "AMP12":
-        return ParsedUseRule(
-            raw,
-            "conditional",
-            requires_frontage_min_m=Decimal("12"),
-            special_condition="La parcela necesita al menos 12 m de frente.",
-        )
-
-    parts = [part for part in re.split(r"[ /]+", raw) if part]
-    numeric = None
-    requires_council = False
-    requires_street = False
-    special = []
-
-    for part in parts:
-        if part == "SA":
-            requires_street = True
-            continue
-        match = re.fullmatch(r"(\d+(?:\.\d+)?)(C|B|SA)?", part)
-        if not match:
-            special.append(part)
-            continue
-        numeric = _decimal(match.group(1))
-        suffix = match.group(2)
-        if suffix == "C":
-            requires_council = True
-        elif suffix == "SA":
-            requires_street = True
-        elif suffix == "B":
-            # El dataset de referencia usa "b" en reglas cuyo texto explica
-            # el límite de frente/superficie. Conservamos la interpretación
-            # conocida de la aplicación de referencia como condición revisable.
-            if numeric == Decimal("1200"):
-                special.append("Superficie mínima 200 m².")
-            else:
-                special.append("Verificar condición de frente máxima según la normativa aplicable.")
-
-    if numeric is None and requires_street:
-        return ParsedUseRule(
-            raw,
-            "conditional",
-            requires_street_width_min_m=Decimal("26"),
-            special_condition="Solo sobre calles de 26 m de ancho o más.",
-        )
-
-    if numeric is not None:
-        return ParsedUseRule(
-            raw,
-            "conditional",
-            max_surface_m2=numeric,
-            exceeds_max_requires_council=requires_council,
-            requires_street_width_min_m=Decimal("26") if requires_street else None,
-            special_condition=" ".join(special) or None,
-        )
-
-    return ParsedUseRule(raw, "conditional", special_condition="Revisar condición normativa específica.")
 
 
 def evaluate_use_rule(

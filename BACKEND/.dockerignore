@@ -18,3 +18,10 @@ __pycache__
 *.dbf
 *.prj
 *.cpg
+# No se necesitan en la imagen de runtime
+node_modules
+tests
+docs
+supabase
+*.egg-info
+.github

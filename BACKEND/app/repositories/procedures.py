@@ -6,7 +6,6 @@ from typing import Any
 from app.core.database import connection
 from app.core.procedure_codes import VARIANT_CODE_SQL_CASE
 
-
 _CORE_COLUMNS = {
     # The Anexo II mapping can resolve the procedure type without manual links.
     # activity_procedures is therefore optional, not a prerequisite for this repo.

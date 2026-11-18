@@ -1,0 +1,4 @@
+# Herramientas de test/lint (CI y desarrollo). Sin dependencias pesadas de ingesta.
+pytest>=8.3,<10.0
+pytest-asyncio>=0.25,<2.0
+ruff>=0.9,<1.0

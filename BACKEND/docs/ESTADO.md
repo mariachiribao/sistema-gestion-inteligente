@@ -1,0 +1,97 @@
+# Estado del backend, cumplimiento TECBA y pendientes
+
+**Corte:** 18/11/2026 · semana ~7 del plan TECBA · versión 0.4.0. Este documento se actualiza al cerrar cada fase.
+Historial de versiones → [`../CHANGELOG.md`](../CHANGELOG.md).
+
+---
+
+## 1. Resumen
+
+- **Funciona (validado en Supabase local con datos de producción):**
+  - el flujo determinista completo (`POST /territory`);
+  - el **asistente con RAG** (`POST /assistant`): responde solo con fuentes citadas y validadas, rechaza lo que está fuera de alcance sin llamar a la IA y audita cada pregunta;
+  - 3+ fuentes integradas y un corpus normativo de 12 fuentes oficiales;
+  - base de producción reconciliada y endurecida;
+  - tests, CI y rate limiting.
+- **Producción (18/11/2026):** migración RAG aplicada y corpus ingerido (235/235 fragmentos con embedding), con respaldo previo en `F:\SGI_backups\2026-11-18-rag\`. El asistente queda activo cuando se despliega el código en Render (commit + push), con `GEMINI_API_KEY` cargada allí.
+- **Bloqueos externos:** el frontend todavía usa Groq con conocimiento normativo escrito a mano, y pasos que contradicen el corpus (Fase 5: comunicado al frontend).
+
+## 2. Cumplimiento de requisitos TECBA (MVP)
+
+Estados: ✅ cumple · ⚠️ parcial · ❌ no cumple · 🎨 responsabilidad del frontend.
+
+| Requisito | Estado | Evidencia / pendiente |
+|---|---|---|
+| Caso de uso: inicio de actividad comercial | ✅ | Caso piloto cafetería; `POST /api/v1/territory`. |
+| Consulta en lenguaje natural | ⚠️ | `query` libre con extracción determinista + intérprete Gemini opcional (`AI_INPUT_INTERPRETER_ENABLED`). Falta activarlo en staging y que el frontend deje Groq. |
+| Interpretación de actividad y ubicación | ✅ | Catálogo/alias con confirmación; USIG → SMP → parcela. |
+| ≥ 3 fuentes integradas y relacionadas | ✅ | USIG, Catastro/Parcelas, Código Urbanístico + Cuadro 3.3, Res. 96/AGC/25 Anexo II, fichas de trámite y corpus normativo (12 fuentes). |
+| Procesamiento de fuentes | ✅ | Cuadro 3.3, Anexo II, parcelas y reglas cargados; corpus normativo fragmentado y embebido (`ingest_corpus.py`). |
+| Información territorial | ✅ | Barrio, comuna, mixturas, distritos especiales, datos útiles USIG. |
+| Mapa interactivo | 🎨 | El backend da coordenadas, `usig_map_url` y GeoJSON cuando hay fuente geométrica. |
+| Trámites, requisitos, documentación y pasos | ⚠️ | Estructurados solo para el piloto (ver D1); el asistente cubre requisitos y pasos desde el corpus, con citas. |
+| Camino feliz completo | ✅ | Smoke `resolved` + `stored`; asistente sobre el mismo caso. |
+| IA solo con información de las fuentes integradas | ✅ | `/assistant`: solo contexto del caso + fragmentos citados; citas validadas en el backend; `no_evidence` sin llamar al LLM. Producción pendiente de promoción. |
+| Trazabilidad | ✅ | `sources` por bloque; `query_runs`/`query_evidence` para la consulta y para cada pregunta (modelo, latencia, tokens, fragmentos citados). |
+| Preguntas de seguimiento | ✅ | `/assistant` con `query_run_id`; la conversación se guarda en el servidor. |
+| Experiencia de uso | 🎨 | Contratos y ejemplos reales en [API.md](API.md). |
+| Entregable sin errores críticos | ⚠️ | Tests + CI + evaluación del asistente; falta QA de punta a punta con el frontend integrado. |
+
+Requisitos técnicos: Python + FastAPI ✅ · PostgreSQL/Supabase + PostGIS ✅ · IA por API de un LLM ✅ (Gemini) · contexto por recuperación + prompts estructurados ✅ · metadatos de fuente, origen y fecha ✅ · hosting backend en Render ✅.
+
+Plan semanal (backend): semanas 2–4 ✅ · semanas 5–6 (IA, seguimiento, referencias visibles) ✅ · semana 7 (trazabilidad consolidada) ✅ · semana 8 (consultas ambiguas o fuera de alcance, restricciones anti-alucinación) ✅. Pendiente: el deploy del código en Render y la integración del frontend.
+
+## 3. Calidad del asistente (evaluación)
+
+`scripts/eval_rag.py` sobre `tests/rag_eval.jsonl` (38 preguntas), contra Supabase local con el corpus ingerido y el caso 1.5.3 (Corrientes 2500, 40 m²). 18/11/2026.
+
+| Métrica | `gemini-3.5-flash-lite` (38 preguntas) | `gemini-3.8-flash` (muestra de 6) |
+|---|---:|---:|
+| recall@8 (fragmento esperado entre los recuperados) | **100 %** | 100 % |
+| Respondidas con cita válida (en alcance) | **96,8 %** (30/31; 1 timeout puntual) | 0 % (504 a los ~28 s y luego cuota diaria agotada) |
+| Citan la fuente esperada (de las respondidas) | **100 %** | — |
+| Falsos "sin evidencia" (en alcance) | **0 %** | 0 % |
+| Fuera de alcance → `no_evidence` | **100 %** (7/7) | — |
+| Fuera de alcance sin llamar al LLM | 85,7 % (6/7; "licencia de conducir" la frenó el prompt) | — |
+| Respuestas retenidas por falta de citas / citas inválidas | 0 / 0 | — |
+| Latencia p50 / p95 | **2,1 s / 7,6 s** | — |
+
+Similitud del mejor fragmento: en alcance 0,698–0,878 (p10 0,743); fuera de alcance 0,511–0,694. Umbral `RAG_MIN_SIMILARITY = 0.68`. La revisión manual de las respuestas no encontró afirmaciones sin respaldo: habilitación exprés en TAD, condición de ≤ 200 m², carnet de 3 años, 30 días para responder observaciones, trámite exprés gratuito, inspección posterior.
+
+**Decisiones cerradas con estos datos:** chat con `gemini-3.5-flash-lite`; `gemini-3.8-flash` descartado en el plan gratuito (se puede sumar a la cadena con un plan pago); embeddings de 1024 dimensiones (no hace falta 1536).
+
+## 4. Plan v0.4.0 (fases)
+
+| Fase | Contenido | Estado |
+|---|---|---|
+| 0 | Diagnóstico: código, base de producción, configuración, TECBA | ✅ |
+| 1 | Reconciliación del historial de migraciones y Supabase local | ✅ (producción reparada) |
+| 2 | Privilegios, tests + CI, rate limit, limpieza de API | ✅ (migración en producción) |
+| 3 | Gemini detrás de interfaces, cadena de modelos, retiro de Ollama | ✅ |
+| — | Reorganización del directorio y la documentación; arreglo del CI | ✅ |
+| 4 | RAG: migración híbrida, fuentes del corpus, ingesta, `/assistant`, evaluación y protecciones (tope diario, redacción, conversación en el servidor, índices) | ✅ (migración y corpus en producción) |
+| 5 | Comunicado al frontend | ⏳ |
+| 6 | Cierre: estado final, pasos en Render, PR backend → main | ⏳ |
+
+## 5. Pendientes y deuda conocida
+
+**Datos**
+- **D1. "Cafetería" → actividad 1.5 (consumo en el local).** El alias provisional "Cafetería" apunta a **1.5**, que es "Alimentación en general y gastronomía" y tramita como DDRR con plano y Profesional Responsable. Para una cafetería **para llevar**, el corpus (guía, F-01, F-03 Anexo II) y el catálogo indican **1.5.3**, "Alimentación en general para llevar", que tramita como **DDRR exprés** en TAD. Además, el detalle de trámite cargado para el piloto es el "trámite general". Propuesta, a decidir con Data/QA: que el alias o la confirmación ofrezcan ambas opciones (1.5 consumo en el local / 1.5.3 para llevar) y cargar el detalle de la vía exprés desde F-05. Se haría con una migración de datos.
+- **D2.** 30 actividades sin correspondencia automática en el Anexo II y 2 condicionales: requieren revisión normativa.
+- **D3.** 152 parcelas sin regla urbanística; 233 SMP del CSV del Código Urbanístico sin parcela local.
+- **D4.** `activity_procedures` y `procedure_rules` vacías; detalle de trámites estructurado solo para el piloto (el asistente cubre el resto desde el corpus).
+- **D5.** Sin fuente de geometría parcelaria en Render (marcador sin polígono). Opción a evaluar: WMS/WFS de IDECABA.
+- **D6.** RUS (`land_use_observations`) vacío: fuera del alcance actual.
+- **D7.** El corpus cubre la cafetería para llevar; preguntas de otros rubros se responden con las normas generales o como `no_evidence`.
+
+**Técnicos**
+- **T0.** Render sigue sirviendo la 0.3.7 (verificado el 18/11: `/health` → 0.3.7, `/assistant` → 404). Hace falta: (1) integrar `main` en `backend` (trae el arreglo del `Dockerfile`: la versión de `backend` no compilaba por `\\` al final de las líneas `ENV`) y mergear el PR; (2) cargar `GEMINI_API_KEY` en Render; (3) verificar `/health` → 0.4.0, `/ready` sin `assistant_corpus` degradado y una pregunta a `/assistant`; (4) que el frontend reemplace Groq por `/assistant`.
+- **T1.** Confirmar `TRUSTED_PROXY_HOPS=1` en Render tras el próximo deploy.
+- **T2.** Quitar `public` de *Exposed schemas* en el panel de Supabase.
+- **T3.** QA manual pendiente de automatizar ([OPERACION.md §6](OPERACION.md#6-pruebas-y-qa)).
+- **T4.** Ítems de [SEGURIDAD.md §4](SEGURIDAD.md#4-antes-de-abrir-al-público-checklist) antes de abrir al público (autenticación, retención, plan de Gemini, monitoreo).
+- **T5.** Fijar versiones de dependencias (lockfile) y `pip-audit`. El fallo de CI del 18/11 vino de esa deriva: CI instaló FastAPI 0.163 y el entorno local tenía 0.142.
+
+## 6. Límites del MVP (por diseño)
+
+No resuelve cualquier actividad ni todos los trámites de la Ciudad; no reemplaza a las fuentes oficiales ni emite autorizaciones; la compatibilidad y el asistente son orientativos; los datos tienen fechas de corte visibles en `sources`.

@@ -1,0 +1,151 @@
+{
+  "status": "ok",
+  "answer": "Para avanzar con tu habilitación en Balvanera para el rubro \"Alimentación en general para llevar\" mediante una Declaración Responsable Exprés (DDRR_E) de 40 m² [caso], tené en cuenta los siguientes pasos posteriores a la autorización:\n\n1. **Funcionamiento e inspección posterior:** La presentación de la declaración autoriza el funcionamiento de inmediato, pero el local será inspeccionado con posterioridad por la autoridad de aplicación [5].\n2. **Disponibilidad de documentación:** En dicha inspección, debés tener disponible el certificado de sobrecarga firmado por un Profesional Responsable, si corresponde [5].\n3. **Registro de inspecciones:** Los resultados de las inspecciones se registran en el Libro de Registro de Inspecciones Digital [5].\n\nSi necesitás más detalles, podés consultar el sitio oficial del trámite.",
+  "citations": [
+    {
+      "n": 5,
+      "chunk_id": 231,
+      "source_code": "GUÍA-SGI",
+      "title": "Guía SGI: paso a paso para habilitar una cafetería para llevar (síntesis del equipo, no oficial)",
+      "section": "Paso 15 — Recibir la inspección posterior",
+      "fragment": "Dónde: en el local. La declaración exprés se autoriza al presentarla y se inspecciona con posterioridad (F-03, Anexo II). La presentación de la declaración responsable autoriza el funcionamiento, sin perjuicio de la verificación que debe realizar la autoridad de aplicación (F-04, Ley 6.101, art. 8 inc. 1), y el titular se compromete a permitir las inspecciones y comprobaciones que se le requieran (F-04, art. 12 inc. 6). En la inspección, el titular debe tener disponible el certificado de sobreca…",
+      "url": null,
+      "official": false,
+      "official_sources": [
+        {
+          "source_code": "F-03",
+          "title": "Resolución N° 96/AGC/25 — Procedimiento de autorización de actividades económicas (Anexos I y II)",
+          "url": "https://boletinoficial.buenosaires.gob.ar/normativaba/norma/781370"
+        },
+        {
+          "source_code": "F-04",
+          "title": "Ley N° 6.101 — Ley marco de Regulación de Actividades Económicas, y Decreto N° 40/2019 con su Anexo I (reglamentación)",
+          "url": "https://boletinoficial.buenosaires.gob.ar/normativaba/norma/446784"
+        },
+        {
+          "source_code": "F-10",
+          "title": "Resolución N° 422/AGC/20 — Libro de Registro de Inspecciones Digital",
+          "url": "https://boletinoficial.buenosaires.gob.ar/normativaba/norma/536808"
+        }
+      ],
+      "label": "Síntesis del equipo basada en F-03, F-04, F-10"
+    },
+    {
+      "n": "caso",
+      "source_code": "CASO",
+      "title": "Resultado de la consulta territorial (flujo determinista)",
+      "official": true,
+      "sources": [
+        "codigo_urbanistico",
+        "codigo_urbanistico",
+        "gcba_autorizacion_actividades_pdf",
+        "gcba_habilitacion_expres",
+        "parcelas",
+        "resolucion_96_agc_25_anexo_ii",
+        "usig"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "origin": "consulta_territorial",
+      "codes": [
+        "codigo_urbanistico"
+      ],
+      "name": "Código Urbanístico",
+      "url": "https://data.buenosaires.gob.ar/dataset/codigo-urbanistico",
+      "version": "import-inicial-2024-12-31",
+      "source_version_id": 1
+    },
+    {
+      "origin": "consulta_territorial",
+      "codes": [
+        "gcba_autorizacion_actividades_pdf"
+      ],
+      "name": "Autorización de Actividades Económicas (PDF)",
+      "url": "https://static.buenosaires.gob.ar/sites/default/files/2025-04/Autorizaci%C3%B3n%20de%20Actividades%20Econ%C3%B3micas..pdf",
+      "version": "captura-2026-10-12",
+      "source_version_id": 8
+    },
+    {
+      "origin": "consulta_territorial",
+      "codes": [
+        "gcba_habilitacion_expres"
+      ],
+      "name": "Habilitación de actividad económica exprés",
+      "url": "https://buenosaires.gob.ar/tramites/habilitacion-de-actividad-economica-expres",
+      "version": "captura-2026-10-12",
+      "source_version_id": 7
+    },
+    {
+      "origin": "consulta_territorial",
+      "codes": [
+        "parcelas"
+      ],
+      "name": "Catastro parcelario de CABA",
+      "url": "https://data.buenosaires.gob.ar/dataset/parcelas",
+      "version": "import-inicial-2026-7-7",
+      "source_version_id": 2
+    },
+    {
+      "origin": "consulta_territorial",
+      "codes": [
+        "resolucion_96_agc_25_anexo_ii"
+      ],
+      "name": "Resolución 96/AGC/25 — Anexo II: Usos de Actividad Económica y Tipos de Trámites",
+      "url": "https://boletinoficial.buenosaires.gob.ar/normativaba/norma/781370",
+      "version": "2025-03-14",
+      "source_version_id": 16
+    },
+    {
+      "origin": "consulta_territorial",
+      "codes": [
+        "usig"
+      ],
+      "name": "Servicios de geocodificación y datos territoriales USIG",
+      "url": "https://usig.buenosaires.gob.ar/apis/",
+      "version": "rest",
+      "source_version_id": 3
+    },
+    {
+      "origin": "corpus_normativo",
+      "codes": [
+        "corpus_f03"
+      ],
+      "display_code": "F-03",
+      "name": "Resolución N° 96/AGC/25 — Procedimiento de autorización de actividades económicas (Anexos I y II)",
+      "url": "https://boletinoficial.buenosaires.gob.ar/normativaba/norma/781370",
+      "source_version_id": 18
+    },
+    {
+      "origin": "corpus_normativo",
+      "codes": [
+        "corpus_f04"
+      ],
+      "display_code": "F-04",
+      "name": "Ley N° 6.101 — Ley marco de Regulación de Actividades Económicas, y Decreto N° 40/2019 con su Anexo I (reglamentación)",
+      "url": "https://boletinoficial.buenosaires.gob.ar/normativaba/norma/446784",
+      "source_version_id": 19
+    },
+    {
+      "origin": "corpus_normativo",
+      "codes": [
+        "corpus_f10"
+      ],
+      "display_code": "F-10",
+      "name": "Resolución N° 422/AGC/20 — Libro de Registro de Inspecciones Digital",
+      "url": "https://boletinoficial.buenosaires.gob.ar/normativaba/norma/536808",
+      "source_version_id": 22
+    }
+  ],
+  "warnings": [],
+  "model": "gemini-3.5-flash-lite",
+  "query_run_id": "42695a64-954c-4796-8f20-d595bf28fe58",
+  "parent_query_run_id": "560bb9bd-b663-47cf-8367-baaf511de2d3",
+  "trace": {
+    "persistence_status": "stored",
+    "latency_ms": 2466
+  },
+  "request_id": "376bcd0d-6609-40bd-a6b1-d5f91361ee30",
+  "generated_at": "2026-11-18T00:18:43.302557+00:00"
+}
