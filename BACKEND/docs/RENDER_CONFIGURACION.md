@@ -1,4 +1,4 @@
-# Render: configurar el servicio `sistema-gestion-inteligente` (backend v0.4.0)
+# Render: configurar el servicio `sistema-gestion-inteligente` (backend v0.4.1)
 
 **Para:** quien administra el servicio `https://sistema-gestion-inteligente.onrender.com` · **Fecha:** 18/11/2026 · **Tiempo:** ~15 min
 
@@ -10,7 +10,7 @@
   error: failed to solve: failed to read dockerfile: open Dockerfile: no such file or directory
   ```
   El repo es un monorepo: el `Dockerfile` está en `BACKEND/`, no en la raíz.
-- Para probar, se creó otro servicio, `sgi-backend-8lhj.onrender.com`, que ya corre la 0.4.0 con la configuración correcta. **Cuando este quede funcionando, ese otro se elimina** (§5): dos servicios en el plan gratuito comparten las 750 h/mes y confunden.
+- Para probar, se creó otro servicio, `sgi-backend-8lhj.onrender.com`, que ya corre la 0.4.1 con la configuración correcta. **Cuando este quede funcionando, ese otro se elimina** (§5): dos servicios en el plan gratuito comparten las 750 h/mes y confunden.
 
 ## 1. Build & Deploy
 
@@ -31,6 +31,8 @@
 Referencia versionada de esta misma configuración: `BACKEND/render.yaml`.
 
 ## 2. Variables de entorno
+
+Los polígonos de parcela están en la base: **no** hacen falta `PARCEL_GEOMETRY_SOURCE_PATH` ni las demás `PARCEL_GEOMETRY_*` (si existen, dejarlas vacías).
 
 *Settings → Environment*. Copiar las del servicio nuevo (`sgi-backend-8lhj`) o cargar esta tabla.
 
@@ -93,7 +95,7 @@ Si en cambio aparece `GEMINI_API_KEY no está definida: IA deshabilitada`, falta
 B=https://sistema-gestion-inteligente.onrender.com/api/v1
 
 curl -s $B/health
-# {"status":"ok","version":"0.4.0"}
+# {"status":"ok","version":"0.4.1"}
 
 curl -s $B/ready
 # {"status":"ready","degraded":false,"degraded_capabilities":[]}
@@ -102,6 +104,9 @@ curl -s $B/ready
 curl -s -X POST $B/territory -H "Content-Type: application/json" \
   -d '{"activity_code":"1.5.3","activity":"Alimentación en general para llevar","address":"Corrientes 2500","surface_m2":40}'
 # "status":"resolved" … copiar "query_run_id" de "trace"
+
+curl -s -X POST $B/territory -H "Content-Type: application/json"   -d '{"activity_code":"1.5.3","address":"Corrientes 2500","include_geometry":true}' | grep -o '"geometry_status":"[a-z_]*"'
+# "geometry_status":"cached"  (polígono real de la parcela; no requiere variables nuevas)
 
 curl -s -X POST $B/assistant -H "Content-Type: application/json" \
   -d '{"query_run_id":"<el id anterior>","question":"¿Qué trámite tengo que hacer y dónde lo inicio?"}'
@@ -112,7 +117,7 @@ La primera llamada después de 15 min sin tráfico tarda ~1 min (Render Free sus
 
 ## 5. Cerrar
 
-1. Con §4 en verde, avisar a Frontend y QA que el backend 0.4.0 está activo en la URL de siempre.
+1. Con §4 en verde, avisar a Frontend y QA que el backend 0.4.1 está activo en la URL de siempre.
 2. **Eliminar el servicio de prueba `sgi-backend-8lhj`** (*Settings → Delete Web Service*). No toca la base de datos.
 
 ## Qué NO hacer
