@@ -2,10 +2,10 @@
 
 Formato: una sección por versión, de la más reciente a la más antigua. Estado actual y pendientes → [docs/ESTADO.md](docs/ESTADO.md).
 
-## 0.4.0 — en curso (noviembre 2026)
+## 0.4.0 — 18/11/2026
 
 **Base de datos**
-- Historial de migraciones reconciliado con producción: baseline `20261117120000_baseline_production` generado desde producción, migraciones previas archivadas en `supabase/migrations_archive/` y `migration repair` en producción. Detalle en [docs/AUDITORIA_BD.md](docs/AUDITORIA_BD.md).
+- Historial de migraciones reconciliado con producción: baseline `20261117120000_baseline_production` generado desde producción, migraciones previas archivadas en `supabase/migrations_archive/` y `migration repair` en producción. Detalle en [docs/sql/AUDITORIA_BD.md](docs/sql/AUDITORIA_BD.md).
 - `20261118100000_security_hardening` (aplicada en producción): sin privilegios para `anon`/`authenticated` en `public`, RLS asegurado e índices de FK para auditoría y RAG.
 - Supabase local en Docker como entorno de pruebas; overlay `SGI_ENV_FILE=.env.local`.
 
@@ -32,6 +32,8 @@ Formato: una sección por versión, de la más reciente a la más antigua. Estad
 - `Dockerfile`: las líneas `ENV` terminaban en `\\` y la imagen no compilaba; se adopta la versión corregida en `main`.
 - Caché de geocodificación: guarda el punto PostGIS en `geom` (columna e índice GiST agregados en `main` el 21/10, sin uso hasta ahora).
 - Código sin uso eliminado: flujo de auditoría de `/queries` en `QueryRepository`, `parse_use_rule`, `canonical_variant_code` y un método duplicado de `TerritoryFlowService`.
+- Rate limiting por usuario detrás del frontend: con `FRONTEND_PROXY_SECRET`, el servidor del frontend informa la IP real en `X-SGI-Client-IP` (sin el secreto, el encabezado se ignora).
+- Docs: `COMUNICADO_FRONTEND.md` (migración del chat a `/assistant`) y `RENDER_CONFIGURACION.md`.
 - `docs/IA.md`: guía de la capa de IA (funcionamiento, operación, riesgos manejados y pendientes, escalado); `docs/sql/diagnostico.sql` sección D para monitorear el asistente y recalibrar el umbral.
 
 **Calidad y operación**

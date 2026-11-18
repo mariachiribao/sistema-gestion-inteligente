@@ -1,7 +1,7 @@
 # IA del backend: intérprete, asistente con RAG y operación
 
 Referencia de la capa de IA: qué hace, cómo funciona, cómo se opera, qué riesgos tiene y cómo escalarla.
-Variables → [OPERACION.md §2](OPERACION.md#2-configuración-variables-de-entorno) · Contrato de `/assistant` → [API.md §4](API.md#4-post-apiv1assistant) · Privacidad → [SEGURIDAD.md §3](SEGURIDAD.md#3-ia-google-gemini-plan-gratuito) · Evaluación → [ESTADO.md §3](ESTADO.md#3-calidad-del-asistente-evaluación).
+Variables → [OPERACION.md §2](OPERACION.md#2-configuración-variables-de-entorno) · Contrato de `/assistant` → [API.md §4](api/API.md#4-post-apiv1assistant) · Privacidad → [SEGURIDAD.md §3](api/SEGURIDAD.md#3-ia-google-gemini-plan-gratuito) · Evaluación → [ESTADO.md §3](ESTADO.md#3-calidad-del-asistente-evaluación).
 
 ---
 
@@ -165,7 +165,7 @@ Con `AI_INPUT_INTERPRETER_ENABLED=true`, cuando `/territory` recibe texto libre 
 | R2 | **Fidelidad de la cita.** El backend verifica que el fragmento citado exista y se haya entregado, no que diga exactamente lo afirmado. | El modelo podría parafrasear mal un fragmento real. No ocurrió en la evaluación (revisión manual de 30 respuestas). | Que la interfaz muestre el `fragment` citado junto a la respuesta. Verificación automática: una segunda llamada que compruebe cada oración contra su fragmento (duplica el consumo de cuota) o un modelo NLI. Evaluar periódicamente. |
 | R4 | **Corpus de un solo caso** (cafetería para llevar) | Para otros rubros se responde con normas generales o `no_evidence`; podría aplicar pasos de la vía exprés a otro rubro. | Corpus por rubro y filtro por `metadata` (la función ya acepta `p_filter`); el prompt pide señalar si el caso y el fragmento no coinciden. |
 | R5 | **Alias "Cafetería" → 1.5** (consumo en el local) cuando el corpus describe 1.5.3 (para llevar) | Respuestas que mezclan la vía exprés con un caso 1.5. | Decisión de datos D1 ([ESTADO.md §5](ESTADO.md#5-pendientes-y-deuda-conocida)). |
-| R9b | **Retención**: las preguntas (ya redactadas) se guardan sin plazo | Crecimiento de datos de usuarios sin política. | Definir retención y borrado antes de abrir al público ([SEGURIDAD.md §4](SEGURIDAD.md#4-antes-de-abrir-al-público-checklist)). |
+| R9b | **Retención**: las preguntas (ya redactadas) se guardan sin plazo | Crecimiento de datos de usuarios sin política. | Definir retención y borrado antes de abrir al público ([SEGURIDAD.md §4](api/SEGURIDAD.md#4-antes-de-abrir-al-público-checklist)). |
 | R10 | **Sin autenticación**: quien conozca un `query_run_id` puede preguntar sobre esa consulta y continuar su conversación | Bajo impacto (sin datos personales; UUID no enumerable), pero no hay aislamiento entre usuarios. | Autenticación y asociar consultas a usuarios. |
 | R1b | **El intérprete comparte la cuota de flash-lite** y no cuenta en el tope diario | Con el intérprete activado y mucho tráfico, el chat podría quedarse sin cuota antes del tope. | Dejar margen en `ASSISTANT_DAILY_LLM_LIMIT`, o contar también al intérprete (requiere auditar sus llamadas). |
 | R13 | **`hnsw.ef_search` fijo en 40**: la búsqueda pide `RAG_TOP_K × 4` candidatos al índice | Con `RAG_TOP_K` > 10 el índice devolvería menos candidatos de los pedidos (la configuración lo impide). | Si hace falta, `ALTER DATABASE … SET hnsw.ef_search = 100` (requiere permisos de administración en Supabase) y subir el límite. |

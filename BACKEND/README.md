@@ -8,15 +8,15 @@ Stack: Python 3.12 · FastAPI · Supabase (PostgreSQL + PostGIS + pgvector) · G
 
 | Necesito… | Leer |
 |---|---|
-| Integrar el frontend: endpoints, request/response, estados, errores | [docs/API.md](docs/API.md) (+ ejemplos reales y Postman en [docs/api/](docs/api/)) |
+| Integrar el frontend: endpoints, request/response, estados, errores | [docs/api/API.md](docs/api/API.md) (+ ejemplos reales y Postman en [docs/api/](docs/api/)) |
 | Entender cómo funciona: flujo, módulos, modelo de datos, reglas, IA | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) |
 | Configurar, correr en local, migrar la base, desplegar, probar | [docs/OPERACION.md](docs/OPERACION.md) |
 | IA: intérprete, asistente con RAG, corpus, cuotas, riesgos y cómo escalar | [docs/IA.md](docs/IA.md) |
-| Seguridad, privacidad de la IA y checklist antes de abrir al público | [docs/SEGURIDAD.md](docs/SEGURIDAD.md) |
+| Seguridad, privacidad de la IA y checklist antes de abrir al público | [docs/api/SEGURIDAD.md](docs/api/SEGURIDAD.md) |
 | Qué está hecho, cumplimiento TECBA y qué falta | [docs/ESTADO.md](docs/ESTADO.md) |
 | Historial de versiones | [CHANGELOG.md](CHANGELOG.md) |
 
-Material específico: [docs/AUDITORIA_BD.md](docs/AUDITORIA_BD.md) (auditoría de la base y reconciliación de migraciones, 17/11/2026) · [docs/sql/diagnostico.sql](docs/sql/diagnostico.sql) (consultas de diagnóstico, solo lectura) · [supabase/migrations_archive/README.md](supabase/migrations_archive/README.md) (migraciones históricas: **no aplicar**).
+Material específico: [docs/COMUNICADO_FRONTEND.md](docs/COMUNICADO_FRONTEND.md) (qué cambiar en el frontend para usar `/assistant`, 18/11/2026) · [docs/RENDER_CONFIGURACION.md](docs/RENDER_CONFIGURACION.md) (configuración del servicio en Render) · [docs/sql/AUDITORIA_BD.md](docs/sql/AUDITORIA_BD.md) (auditoría de la base y reconciliación de migraciones, 17/11/2026) · [docs/sql/diagnostico.sql](docs/sql/diagnostico.sql) (consultas de diagnóstico, solo lectura) · [supabase/migrations_archive/README.md](supabase/migrations_archive/README.md) (migraciones históricas: **no aplicar**).
 
 ## Inicio rápido (local)
 

@@ -1,6 +1,6 @@
 """Construcción del contexto del caso, la consulta de recuperación y el prompt del asistente.
 
-Privacidad (plan gratuito de Gemini, ver docs/SEGURIDAD.md §3): al modelo solo va el
+Privacidad (plan gratuito de Gemini, ver docs/api/SEGURIDAD.md §3): al modelo solo va el
 contexto mínimo del caso — rubro, barrio/comuna, mixturas, compatibilidad y trámite —,
 nunca dirección, SMP, coordenadas ni identificadores de la consulta.
 """

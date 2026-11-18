@@ -106,6 +106,10 @@ class Settings(BaseSettings):
     rate_limit_assistant_per_minute: int = 10
     # Cantidad de proxies confiables delante de la API (0 = usar la IP de la conexión).
     trusted_proxy_hops: int = 0
+    # Secreto compartido con el servidor del frontend (server actions en Cloudflare). Con él,
+    # el frontend informa la IP real del usuario en X-SGI-Client-IP y el límite se aplica por
+    # usuario y no a la IP de Cloudflare, compartida por todos. Vacío = desactivado.
+    frontend_proxy_secret: SecretStr | None = None
 
     # Territory
     territory_land_use_limit: int = 20
@@ -181,6 +185,10 @@ class Settings(BaseSettings):
         if self.trusted_proxy_hops < 0:
             raise ValueError("trusted_proxy_hops no puede ser negativo")
 
+        proxy_secret = self.frontend_proxy_key()
+        if proxy_secret is not None and len(proxy_secret) < 32:
+            raise ValueError("frontend_proxy_secret debe tener al menos 32 caracteres")
+
         if self.db_max_size < self.db_min_size:
             raise ValueError(
                 "db_max_size debe ser >= db_min_size"
@@ -207,6 +215,13 @@ class Settings(BaseSettings):
 
     def gemini_chat_fallback_list(self) -> list[str]:
         return [m.strip() for m in self.gemini_chat_fallback_models.split(",") if m.strip()]
+
+    def frontend_proxy_key(self) -> str | None:
+        """Secreto del frontend (o None si no está configurado). No loguear."""
+        if self.frontend_proxy_secret is None:
+            return None
+        value = self.frontend_proxy_secret.get_secret_value().strip()
+        return value or None
 
     def gemini_key(self) -> str | None:
         """Valor de la API key (o None). No loguear ni serializar el resultado."""

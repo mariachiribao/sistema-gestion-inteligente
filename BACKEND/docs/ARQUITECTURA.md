@@ -1,7 +1,7 @@
 # Arquitectura del backend SGI
 
 Cómo funciona el sistema por dentro: flujo, módulos, modelo de datos, fuentes, reglas de dominio e IA.
-Contrato HTTP → [API.md](API.md) · Configuración y despliegue → [OPERACION.md](OPERACION.md) · Seguridad → [SEGURIDAD.md](SEGURIDAD.md).
+Contrato HTTP → [API.md](api/API.md) · Configuración y despliegue → [OPERACION.md](OPERACION.md) · Seguridad → [SEGURIDAD.md](api/SEGURIDAD.md).
 
 ---
 
@@ -33,7 +33,7 @@ consulta (actividad + dirección, o texto libre)
   └─ auditoría → query_runs (+ query_evidence)  →  respuesta con status, warnings, sources, trace
 ```
 
-Estados de la respuesta: `needs_activity`, `needs_activity_confirmation`, `needs_address`, `partial`, `resolved` (detalle en [API.md](API.md#5-estados-del-flujo-de-territory)). `resolved` es orientación informativa, no una autorización legal.
+Estados de la respuesta: `needs_activity`, `needs_activity_confirmation`, `needs_address`, `partial`, `resolved` (detalle en [API.md](api/API.md#5-estados-del-flujo-de-territory)). `resolved` es orientación informativa, no una autorización legal.
 
 El asistente (`POST /api/v1/assistant`, ver [IA.md](IA.md)) trabaja **después** de este flujo: recibe el `query_run_id`, carga el contexto determinista guardado y responde con fragmentos recuperados y citados del corpus normativo.
 
@@ -113,7 +113,7 @@ ai_models                                           (modelos de embeddings/chat 
 | procedures / variants / requisitos / documentos / pasos | 2 / 4 / 19 / 7 / 12 | solo el caso piloto |
 | documents / document_chunks | 8 + 13 / 235 | corpus normativo: 12 fuentes oficiales + guía del equipo (en local; producción tras la promoción) |
 
-Seguridad de la base: RLS habilitado en todas las tablas de `public`, sin políticas y **sin privilegios para `anon`/`authenticated`**. El backend se conecta como `postgres` por el pooler en modo sesión. Detalle en [SEGURIDAD.md](SEGURIDAD.md).
+Seguridad de la base: RLS habilitado en todas las tablas de `public`, sin políticas y **sin privilegios para `anon`/`authenticated`**. El backend se conecta como `postgres` por el pooler en modo sesión. Detalle en [SEGURIDAD.md](api/SEGURIDAD.md).
 
 ## 5. Reglas de dominio
 
@@ -170,4 +170,4 @@ Resumen (detalle, operación, riesgos y escalado en **[IA.md](IA.md)**):
 | Umbral de evidencia por similitud coseno, no por RRF | RRF solo ordena; la similitud separa preguntas dentro y fuera del alcance (0,70–0,88 vs. 0,51–0,69). |
 | Embeddings de 1024 dimensiones | Recall@8 de 100 % en la evaluación; no hizo falta pasar a 1536. |
 | Rate limiting en memoria | Una sola instancia en Render Free; con réplicas, pasar a Redis. |
-| Baseline de migraciones desde producción | El historial previo divergía (ver [AUDITORIA_BD.md](AUDITORIA_BD.md)). |
+| Baseline de migraciones desde producción | El historial previo divergía (ver [AUDITORIA_BD.md](sql/AUDITORIA_BD.md)). |

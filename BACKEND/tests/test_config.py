@@ -48,3 +48,12 @@ def test_database_url_is_required_only_when_pool_opens(monkeypatch):
     settings = Settings(_env_file=None)
     with pytest.raises(RuntimeError):
         settings.require_database_url()
+
+
+def test_frontend_proxy_secret_is_secret_and_must_be_long():
+    secret = "x" * 40
+    settings = Settings(**BASE, frontend_proxy_secret=secret)
+    assert settings.frontend_proxy_key() == secret and secret not in repr(settings)
+    assert Settings(**BASE, frontend_proxy_secret="  ").frontend_proxy_key() is None
+    with pytest.raises(ValidationError):
+        Settings(**BASE, frontend_proxy_secret="corto")

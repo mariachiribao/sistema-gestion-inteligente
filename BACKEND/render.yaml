@@ -84,3 +84,7 @@ services:
         value: "10"
       - key: TRUSTED_PROXY_HOPS
         value: "1"
+      # Secreto compartido con el frontend (mismo valor en Cloudflare). Se carga en el
+      # Dashboard. Sin él, todos los usuarios del frontend comparten el límite por IP.
+      - key: FRONTEND_PROXY_SECRET
+        sync: false

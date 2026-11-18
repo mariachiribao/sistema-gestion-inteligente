@@ -16,8 +16,9 @@ class FakeClock:
         return self.now
 
 
-def fake_request(path: str, ip: str = "1.1.1.1", forwarded: str | None = None, method: str = "POST"):
+def fake_request(path: str, ip: str = "1.1.1.1", forwarded: str | None = None, method: str = "POST", extra=None):
     headers = {"x-forwarded-for": forwarded} if forwarded else {}
+    headers.update(extra or {})
     return SimpleNamespace(
         url=SimpleNamespace(path=path),
         method=method,
@@ -90,3 +91,27 @@ def test_rate_limit_can_be_disabled(client, monkeypatch):
     app.state.rate_limiter = SlidingWindowRateLimiter(limits_per_minute={"territory": 1}, default_per_minute=1)
     for _ in range(3):
         assert client.post("/api/v1/territory", json={"activity": "Cafetería"}).status_code == 200
+
+
+SECRET = "s" * 40
+
+
+def from_frontend(user_ip: str, token: str = SECRET):
+    # Todas las llamadas del frontend llegan desde la misma IP (Cloudflare).
+    return fake_request("/api/v1/assistant", ip="104.16.0.1", extra={"x-sgi-proxy-token": token, "x-sgi-client-ip": user_ip})
+
+
+def test_frontend_secret_limits_per_real_user_ip():
+    limiter = SlidingWindowRateLimiter(limits_per_minute={"assistant": 1}, default_per_minute=100, proxy_secret=SECRET)
+    assert limiter.check(from_frontend("190.1.1.1")).allowed
+    assert not limiter.check(from_frontend("190.1.1.1")).allowed
+    # Otro usuario detrás del mismo Cloudflare tiene su propio contador.
+    assert limiter.check(from_frontend("2800:810::1")).allowed
+
+
+def test_client_ip_header_is_ignored_without_valid_secret():
+    limiter = SlidingWindowRateLimiter(limits_per_minute={}, default_per_minute=100, proxy_secret=SECRET)
+    assert limiter.client_ip(from_frontend("190.1.1.1", token="otro-token")) == "104.16.0.1"
+    assert limiter.client_ip(from_frontend("no-es-una-ip")) == "104.16.0.1"
+    without_secret = SlidingWindowRateLimiter(limits_per_minute={}, default_per_minute=100)
+    assert without_secret.client_ip(from_frontend("190.1.1.1")) == "104.16.0.1"

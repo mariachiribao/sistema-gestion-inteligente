@@ -1,17 +1,26 @@
 """Rate limiting en memoria por IP y grupo de rutas (ventana deslizante).
 
 Alcance: un proceso (Render Free corre una sola instancia). Con varias réplicas
-hace falta un almacén compartido (p. ej. Redis); ver docs/SEGURIDAD.md.
+hace falta un almacén compartido (p. ej. Redis); ver docs/api/SEGURIDAD.md.
 
 IP del cliente: por defecto `request.client.host`. Detrás de proxies confiables,
 `TRUSTED_PROXY_HOPS=N` toma la N-ésima entrada desde la derecha de
 `X-Forwarded-For` (la que agregó el primer proxy confiable). Las entradas más a la
 izquierda las controla el cliente y nunca se usan, para no permitir que alguien
 evada el límite enviando un `X-Forwarded-For` falso.
+
+Frontend con server actions: todas sus llamadas llegan desde la IP de Cloudflare, así
+que sin más información todos los usuarios compartirían el límite. Si se configura
+`FRONTEND_PROXY_SECRET`, el servidor del frontend envía `X-SGI-Proxy-Token` (el secreto)
+y `X-SGI-Client-IP` (la IP real del usuario, de `CF-Connecting-IP`), y el límite se
+aplica a esa IP. Sin el secreto correcto, `X-SGI-Client-IP` se ignora: un cliente no
+puede elegir su propia clave de límite.
 """
 
 from __future__ import annotations
 
+import hmac
+import ipaddress
 import math
 import time
 from collections import OrderedDict, deque
@@ -20,6 +29,8 @@ from dataclasses import dataclass
 from starlette.requests import Request
 
 WINDOW_SECONDS = 60.0
+PROXY_TOKEN_HEADER = "x-sgi-proxy-token"
+CLIENT_IP_HEADER = "x-sgi-client-ip"
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,12 +48,14 @@ class SlidingWindowRateLimiter:
         limits_per_minute: dict[str, int],
         default_per_minute: int,
         trusted_proxy_hops: int = 0,
+        proxy_secret: str | None = None,
         max_tracked_keys: int = 10_000,
         clock=time.monotonic,
     ) -> None:
         self.limits = dict(limits_per_minute)
         self.default = default_per_minute
         self.trusted_proxy_hops = max(0, trusted_proxy_hops)
+        self._proxy_secret = proxy_secret.encode() if proxy_secret else None
         self.max_tracked_keys = max_tracked_keys
         self._clock = clock
         self._hits: OrderedDict[tuple[str, str], deque[float]] = OrderedDict()
@@ -58,7 +71,23 @@ class SlidingWindowRateLimiter:
             return "territory"
         return "default"
 
+    def _forwarded_user_ip(self, request: Request) -> str | None:
+        """IP del usuario informada por el servidor del frontend, solo con el secreto correcto."""
+        if self._proxy_secret is None:
+            return None
+        token = request.headers.get(PROXY_TOKEN_HEADER)
+        if not token or not hmac.compare_digest(token.encode(), self._proxy_secret):
+            return None
+        raw = (request.headers.get(CLIENT_IP_HEADER) or "").strip()
+        try:
+            return str(ipaddress.ip_address(raw))
+        except ValueError:
+            return None
+
     def client_ip(self, request: Request) -> str:
+        user_ip = self._forwarded_user_ip(request)
+        if user_ip is not None:
+            return user_ip
         if self.trusted_proxy_hops:
             forwarded = request.headers.get("x-forwarded-for", "")
             chain = [part.strip() for part in forwarded.split(",") if part.strip()]

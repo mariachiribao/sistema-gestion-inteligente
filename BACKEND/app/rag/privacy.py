@@ -1,6 +1,6 @@
 """Redacción de datos personales en texto libre antes de enviarlo a la IA o guardarlo.
 
-Plan gratuito de Gemini: el proveedor puede usar el contenido (ver docs/SEGURIDAD.md §3).
+Plan gratuito de Gemini: el proveedor puede usar el contenido (ver docs/api/SEGURIDAD.md §3).
 Se reemplazan correos y secuencias de 7 o más dígitos (DNI, CUIT/CUIL, teléfonos, tarjetas).
 No afecta alturas de calle ("Corrientes 2500"), superficies ("80 m2") ni fechas ("05/11/2026"):
 tienen menos de 7 dígitos seguidos o separadores que no se consideran parte del número.

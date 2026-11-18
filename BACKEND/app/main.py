@@ -228,6 +228,7 @@ rate_limiter = SlidingWindowRateLimiter(
     },
     default_per_minute=settings.rate_limit_default_per_minute,
     trusted_proxy_hops=settings.trusted_proxy_hops,
+    proxy_secret=settings.frontend_proxy_key(),
 )
 app.state.rate_limiter = rate_limiter
 
