@@ -342,7 +342,7 @@ class TerritoryRepository:
         return None
 
     @classmethod
-    def _geometry_join(cls, schema: dict[str, set[str]], source: dict[str, str] | None, *, require: bool) -> tuple[str, str]:
+    def _geometry_join(cls, schema: dict[str, set[str]], source: dict[str, str] | None) -> tuple[str, str]:
         if source is None:
             return "", "NULL::geometry"
         if source["table"] == "parcels":
@@ -550,7 +550,7 @@ class TerritoryRepository:
         parcel_cols = schema.get("parcels", set())
         source = self._geometry_source(schema)
         if include_geometry or require_geometry:
-            join_sql, geometry_expr = self._geometry_join(schema, source, require=require_geometry)
+            join_sql, geometry_expr = self._geometry_join(schema, source)
         else:
             # El contrato incluye la versión de la geometría aunque no se serialice;
             # esta consulta lateral recupera solo el ID de versión, no el polígono.

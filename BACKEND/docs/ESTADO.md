@@ -85,7 +85,7 @@ Similitud del mejor fragmento: en alcance 0,698–0,878 (p10 0,743); fuera de al
 - **D7.** El corpus cubre la cafetería para llevar; preguntas de otros rubros se responden con las normas generales o como `no_evidence`.
 
 **Técnicos**
-- **T0.** Desplegar el código en Render (commit + push) y cargar `GEMINI_API_KEY` en Render. Verificar `/ready` (sin `assistant_corpus` degradado) y una pregunta a `/assistant`.
+- **T0.** Render sigue sirviendo la 0.3.7 (verificado el 18/11: `/health` → 0.3.7, `/assistant` → 404). Hace falta: (1) integrar `main` en `backend` (trae el arreglo del `Dockerfile`: la versión de `backend` no compilaba por `\\` al final de las líneas `ENV`) y mergear el PR; (2) cargar `GEMINI_API_KEY` en Render; (3) verificar `/health` → 0.4.0, `/ready` sin `assistant_corpus` degradado y una pregunta a `/assistant`; (4) que el frontend reemplace Groq por `/assistant`.
 - **T1.** Confirmar `TRUSTED_PROXY_HOPS=1` en Render tras el próximo deploy.
 - **T2.** Quitar `public` de *Exposed schemas* en el panel de Supabase.
 - **T3.** QA manual pendiente de automatizar ([OPERACION.md §6](OPERACION.md#6-pruebas-y-qa)).

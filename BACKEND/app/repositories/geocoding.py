@@ -485,7 +485,8 @@ class GeocodingRepository:
                     response_json,
                     fetched_at,
                     expires_at,
-                    source_version_id
+                    source_version_id,
+                    geom
                 )
                 VALUES (
                     %(query_key)s,
@@ -502,7 +503,11 @@ class GeocodingRepository:
                     NOW() + (
                         %(ttl_hours)s * INTERVAL '1 hour'
                     ),
-                    %(source_version_id)s
+                    %(source_version_id)s,
+                    -- Punto PostGIS para cruces espaciales (columna e índice GiST de la migración del 21/10).
+                    CASE WHEN %(longitude)s::double precision IS NOT NULL AND %(latitude)s::double precision IS NOT NULL
+                         THEN ST_SetSRID(ST_MakePoint(%(longitude)s::double precision, %(latitude)s::double precision), 4326)
+                    END
                 )
                 ON CONFLICT (source_version_id, query_key)
                 DO UPDATE SET
@@ -515,6 +520,7 @@ class GeocodingRepository:
                     smp = EXCLUDED.smp,
                     resolved_parcel_id = EXCLUDED.resolved_parcel_id,
                     response_json = EXCLUDED.response_json,
+                    geom = EXCLUDED.geom,
                     fetched_at = NOW(),
                     expires_at = EXCLUDED.expires_at
                 RETURNING source_version_id

@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# open-next / cloudflare build artifacts
+/.open-next/
+/.wrangler/
+netlify.toml
+.vscode/

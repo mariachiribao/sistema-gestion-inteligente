@@ -124,7 +124,7 @@ Utilidades de diagnóstico: `python scripts/check_db.py` (esquema y capacidades,
 **Plan:** Render Free. Se suspende tras 15 min sin tráfico (el primer request puede tardar ~1 min), el filesystem es efímero (todo el estado vive en Supabase), tiene 750 h/mes y una sola instancia. No es un entorno de producción pública. Railway queda como alternativa (crédito gratuito limitado; mismo Dockerfile).
 
 1. **Precondiciones:** `npx supabase migration list --linked` coincide con el repo; migraciones nuevas aplicadas según §4; `python scripts/check_db.py` en verde contra la base del entorno.
-2. **Crear el servicio:** *New → Blueprint* (lee `render.yaml`, `rootDir` = carpeta `BACKEND` si es monorepo). Plan Free, runtime Docker. No crear Render Postgres.
+2. **Crear el servicio:** Web Service, runtime Docker, plan Free, rama `backend` (no crear Render Postgres). El repo es un monorepo y el `Dockerfile` está en `BACKEND/`: dejar *Root Directory* vacío y configurar **Dockerfile Path `./BACKEND/Dockerfile`**, **Docker Build Context Directory `BACKEND`** y, en *Build Filters → Included Paths*, **`BACKEND/**`** (así un cambio del frontend no redespliega el backend). Con `./Dockerfile` el build falla con `open Dockerfile: no such file or directory`. `render.yaml` refleja esta configuración.
 3. **Variables:** `render.yaml` define las no secretas. Completar en el Dashboard:
    - `DATABASE_URL`: Supabase → Connect → **Session pooler** (5432).
    - `GEMINI_API_KEY`: key de Google AI Studio (sin ella la IA queda apagada y el flujo determinista funciona igual).

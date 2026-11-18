@@ -6,7 +6,7 @@ from app.services.geocoding import GeocodingService
 
 
 class FakeRepo:
-    """Misma interfaz que GeocodingCacheRepository: get / upsert / update_smp."""
+    """Misma interfaz que GeocodingRepository: get / upsert / update_smp."""
 
     def __init__(self):
         self.cache = {}

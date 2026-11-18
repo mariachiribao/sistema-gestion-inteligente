@@ -18,6 +18,8 @@ Estructura:
 - `repo/`: las 13 migraciones que había en el repositorio.
 - `seeds/`: seed del trámite piloto (13/10/2026); sus datos ya están en producción.
 
+Agregada el 18/11/2026: `repo/20261021133000_add_postgis_to_geocoding_cache.sql` llegó desde `main` (commit del 21/10) al integrar `main` en `backend`. Su efecto (`geom`, `provider`, `status`, `gkba_x/y` en `geocoding_cache`, el UNIQUE `(query_key, provider)` y el índice GiST) ya está en producción y en el baseline. Dejarla en `supabase/migrations/` haría fallar `db push`, porque su fecha es anterior a la última migración aplicada.
+
 El estado real de producción quedó capturado en una única migración de baseline,
 `supabase/migrations/*_baseline_production.sql`, generada con `npx supabase db dump --linked` y validada en local con `npx supabase db diff --linked`.
 El historial remoto se alineó con `npx supabase migration repair` (ver `docs/AUDITORIA_BD.md`, §4).

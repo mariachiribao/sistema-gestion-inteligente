@@ -29,6 +29,9 @@ Formato: una sección por versión, de la más reciente a la más antigua. Estad
 - IA: un 429 de embeddings espera el `retryDelay` indicado por Google; en el chat un 429 nunca se reintenta, y un timeout o 5xx pasa al siguiente modelo o, en el último, se reintenta una sola vez (timeout de 15 s; peor caso 30 s).
 - Búsqueda: `match_document_chunks` usa los índices HNSW y GIN (antes, un CTE materializado recorría la tabla); verificado con 20.000 vectores (1,7 ms).
 - Protecciones: conversación guardada en el servidor (el historial del cliente se ignora), redacción de datos personales (DNI, CUIT, teléfonos, correos) antes de la IA y de la base, tope diario de respuestas del LLM (`ASSISTANT_DAILY_LLM_LIMIT`), `/ready` informa `assistant_corpus`, la ingesta borra fragmentos de versiones reemplazadas y `RAG_TOP_K` ≤ 10.
+- `Dockerfile`: las líneas `ENV` terminaban en `\\` y la imagen no compilaba; se adopta la versión corregida en `main`.
+- Caché de geocodificación: guarda el punto PostGIS en `geom` (columna e índice GiST agregados en `main` el 21/10, sin uso hasta ahora).
+- Código sin uso eliminado: flujo de auditoría de `/queries` en `QueryRepository`, `parse_use_rule`, `canonical_variant_code` y un método duplicado de `TerritoryFlowService`.
 - `docs/IA.md`: guía de la capa de IA (funcionamiento, operación, riesgos manejados y pendientes, escalado); `docs/sql/diagnostico.sql` sección D para monitorear el asistente y recalibrar el umbral.
 
 **Calidad y operación**

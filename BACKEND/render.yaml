@@ -4,7 +4,15 @@ services:
     name: sgi-backend
     runtime: docker
     plan: free
-    dockerfilePath: ./Dockerfile
+    # Monorepo: el backend vive en BACKEND/. Rutas relativas a la raíz del repo; solo
+    # los cambios en BACKEND/ disparan un deploy. (Configuración equivalente en el panel:
+    # Dockerfile Path ./BACKEND/Dockerfile, Docker Build Context Directory BACKEND,
+    # Build Filters → Included Paths BACKEND/**.)
+    dockerfilePath: ./BACKEND/Dockerfile
+    dockerContext: ./BACKEND
+    buildFilter:
+      paths:
+        - BACKEND/**
     healthCheckPath: /api/v1/ready
     envVars:
       - key: APP_ENV

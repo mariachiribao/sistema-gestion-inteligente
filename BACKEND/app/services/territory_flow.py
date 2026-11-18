@@ -714,20 +714,6 @@ class TerritoryFlowService:
         )
         return mapping, procedures
 
-    async def _source_versions(
-        self, activity: dict[str, Any], mapping: dict[str, Any], location: Any,
-        procedures: list[dict[str, Any]], other: list[dict[str, Any]],
-    ) -> list[dict[str, Any]]:
-        ids = set()
-        for value in (activity.get("source_version_id"), activity.get("alias_source_version_id"), mapping.get("source_version_id")):
-            if value is not None:
-                ids.add(int(value))
-        if location and location.source_version_id is not None:
-            ids.add(int(location.source_version_id))
-        ids.update(self._procedure_source_ids(procedures))
-        ids.update(self._dict_source_ids(other))
-        return await self.sources.get_versions(ids)
-
     def _collect_source_ids(
         self, activity: dict[str, Any], location: Any, parcel: dict[str, Any] | None,
         urban_rule: dict[str, Any] | None, land_use: list[dict[str, Any]],
