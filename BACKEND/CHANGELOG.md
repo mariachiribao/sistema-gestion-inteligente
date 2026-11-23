@@ -2,6 +2,19 @@
 
 Formato: una sección por versión, de la más reciente a la más antigua. Estado actual y pendientes → [docs/ESTADO.md](docs/ESTADO.md).
 
+## 0.5.0 — en desarrollo
+
+**Chat conversacional (`POST /api/v1/chat`, `GET /api/v1/chat/{id}`)** — contrato en [docs/api/CHAT.md](docs/api/CHAT.md).
+- Un solo endpoint para toda la conversación: la IA conduce (decide qué preguntar y cómo) a partir de un estado calculado de forma determinista (`app/services/chat_state.py`): datos validados, faltantes (`address`, `activity`, `activity_choice`, `surface_m2`) y opciones válidas con la vía de trámite de cada una.
+- "quiero abrir una cafeteria en av corrientes 2500" ya no queda trabado en `needs_activity_confirmation`: el chat ubica el local, pregunta "¿con mesas o para llevar?" con botones (`quick_replies`) y "Para llevar. El local tiene 40 m2" resuelve 1.5.3 por la vía exprés.
+- Extracción: primero determinista (alias, dirección, m²; "para llevar" se prueba junto con el alias del rubro ambiguo). La IA (`InputInterpreterService.interpret_turn`) solo se llama si eso no encontró nada, y todo lo que propone se valida: la opción elegida debe ser una de las vigentes y tener evidencia literal en el mensaje.
+- Con el caso listo, las preguntas van al asistente RAG de siempre (citas validadas), con el historial de la conversación leído de la base. "¿Y si tuviera mesas?" o "¿y con 250 m²?" reevalúan el caso.
+- Sin IA (proveedor caído, cuota o tope diario) responde un mensaje genérico con lo que falta y la conversación sigue (`execution.fallback = "deterministic"`).
+- `ASSISTANT_DAILY_LLM_LIMIT` cuenta también las llamadas del chat. Nuevas variables: `CHAT_ENABLED`, `RATE_LIMIT_CHAT_PER_MINUTE` (20).
+- Migración `20261123100000_chat_conversations`: `conversations`, `conversation_turns` (con RLS, sin acceso para anon/authenticated) y `query_runs.conversation_id`.
+- `/territory` y `/assistant` no cambian.
+- Tests: `tests/test_chat.py` (14, con el catálogo real de alias de cafetería y casos reales de `/territory`), `tests/test_chat_api.py` (6) y una conversación completa en `tests/test_integration_local.py`.
+
 ## 0.4.1 — 18/11/2026
 
 **Flujo determinista (`/territory`)**

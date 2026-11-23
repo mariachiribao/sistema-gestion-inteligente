@@ -67,6 +67,8 @@ class SlidingWindowRateLimiter:
             return None
         if path.startswith("/api/v1/assistant"):
             return "assistant"
+        if path.startswith("/api/v1/chat"):
+            return "chat"
         if path.startswith("/api/v1/territory"):
             return "territory"
         return "default"

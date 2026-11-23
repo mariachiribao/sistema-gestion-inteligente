@@ -31,6 +31,7 @@ Variables del frontend: `NEXT_PUBLIC_SGI_API_BASE_URL` (Next.js) o `VITE_SGI_API
 | `GET` | `/api/v1/context/parcel/{smp}` | Contexto territorial por SMP (recargar el panel sin geocodificar) | 120 |
 | `GET` | `/api/v1/activities/{activity_id}/procedures` | Clasificación Anexo II y detalle de trámites de un rubro | 120 |
 | `POST` | `/api/v1/assistant` | Preguntas de seguimiento con fuentes citadas (§4) | 10 |
+| `POST` | `/api/v1/chat` | **En desarrollo (0.5.0):** chat conversacional que reúne `/territory` y `/assistant` → [CHAT.md](CHAT.md) | — |
 
 Compatibilidad, no usar en el frontend nuevo (`deprecated`): `POST /api/v1/geocoding`, `GET /api/v1/territory?smp=|latitude=&longitude=`, `POST /api/v1/territory/evaluate`. **Retirado:** `POST /api/v1/queries` → `410 ENDPOINT_RETIRED`.
 

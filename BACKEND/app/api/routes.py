@@ -12,6 +12,7 @@ from app.api.sources_helper import procedure_source_ids, territory_source_ids
 from app.core.config import settings
 from app.integrations.usig import USIGClientError
 from app.rag.assistant import QueryRunNotFoundError
+from app.services.chat import ConversationNotFoundError
 from app.services.geocoding import AddressNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -182,6 +183,36 @@ class AssistantRequest(RequestModel):
         if len(cleaned) < 2:
             raise ValueError("La pregunta no puede estar vacía.")
         return cleaned
+
+
+class ChatChoice(RequestModel):
+    option_id: str = Field(min_length=1, max_length=40)
+
+
+class ChatRequest(RequestModel):
+    """Mensaje del chat. El historial lo guarda el servidor: no se acepta del cliente."""
+
+    model_config = ConfigDict(
+        extra="ignore",
+        json_schema_extra={"examples": [
+            {"conversation_id": None, "message": "quiero abrir una cafeteria en av corrientes 2500"},
+            {"conversation_id": "<conversation_id>", "message": "", "choice": {"option_id": "1.5.3"}},
+        ]},
+    )
+    conversation_id: uuid.UUID | None = None
+    message: str = Field(default="", max_length=settings.assistant_max_question_chars)
+    choice: ChatChoice | None = None
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def clean_message(cls, value: Any) -> str:
+        return " ".join(str(value or "").split())
+
+    @model_validator(mode="after")
+    def message_or_choice(self) -> "ChatRequest":
+        if not self.message and self.choice is None:
+            raise ValueError("Enviá un mensaje o una opción elegida.")
+        return self
 
 
 def _request_id(request: Request) -> uuid.UUID:
@@ -555,6 +586,54 @@ async def assistant(body: AssistantRequest, request: Request) -> dict[str, Any]:
     if result.retry_after_seconds:
         payload["retry_after_seconds"] = round(result.retry_after_seconds)
     return payload
+
+
+@router.post(
+    "/chat",
+    summary="Chat conversacional: reúne los datos del caso, lo evalúa y responde con fuentes",
+    description=(
+        "La IA conduce la conversación a partir de un estado determinista (datos validados, faltantes y "
+        "opciones válidas). El resultado del caso es el de POST /territory; las preguntas con el caso listo "
+        "se responden con el asistente (RAG, citas validadas). Contrato: docs/api/CHAT.md."
+    ),
+    responses={
+        404: {"model": ApiErrorResponse, "description": "conversation_id inexistente."},
+        422: {"model": ApiErrorResponse, "description": "Mensaje vacío sin opción, demasiado largo o UUID inválido."},
+        429: {"model": ApiErrorResponse, "description": "Límite de solicitudes por IP."},
+        503: {"model": ApiErrorResponse, "description": "Chat deshabilitado o servicio no disponible."},
+    },
+)
+async def chat(body: ChatRequest, request: Request) -> dict[str, Any]:
+    if not settings.chat_enabled:
+        raise HTTPException(status_code=503, detail={"code": "CHAT_DISABLED", "reason": "El chat no está habilitado."})
+    try:
+        return await request.app.state.chat_service.handle(
+            conversation_id=body.conversation_id,
+            message=body.message,
+            choice_option_id=body.choice.option_id if body.choice else None,
+            request_id=_request_id(request),
+        )
+    except ConversationNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "CONVERSATION_NOT_FOUND", "reason": "Empezá una conversación nueva con conversation_id null."},
+        ) from exc
+    except Exception as exc:
+        logger.exception("Chat failed request_id=%s", _request_id(request))
+        raise HTTPException(status_code=503, detail="chat_unavailable") from exc
+
+
+@router.get("/chat/{conversation_id}", summary="Turnos y último caso de una conversación (restaurar el chat)")
+async def chat_history(conversation_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    if not settings.chat_enabled:
+        raise HTTPException(status_code=503, detail={"code": "CHAT_DISABLED", "reason": "El chat no está habilitado."})
+    try:
+        return await request.app.state.chat_service.history(conversation_id)
+    except ConversationNotFoundError as exc:
+        raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "reason": "No existe."}) from exc
+    except Exception as exc:
+        logger.exception("Chat history failed request_id=%s", _request_id(request))
+        raise HTTPException(status_code=503, detail="chat_unavailable") from exc
 
 
 @router.get("/map/parcel/{smp}")

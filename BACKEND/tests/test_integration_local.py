@@ -163,3 +163,29 @@ def test_assistant_out_of_scope_question_is_no_evidence_and_audited(live_client)
         cur.execute("SELECT count(*) FROM query_evidence WHERE query_run_id = %s AND evidence_type = %s",
                     (body["query_run_id"], "document_chunk_retrieved"))
         assert cur.fetchone()[0] > 0
+
+
+def test_chat_cafeteria_corrientes_2500_conversacion_completa(live_client):
+    # 0.5.0: la consulta ambigua del frontend se resuelve en dos turnos del chat. Con o sin IA
+    # (sin proveedor responde el respaldo determinista), el estado y el caso son los mismos.
+    first = live_client.post("/api/v1/chat", json={"message": "quiero abrir una cafeteria en av corrientes 2500"})
+    assert first.status_code == 200
+    body = first.json()
+    assert body["state"] == "collecting" and body["missing"] == ["activity_choice"]
+    assert body["reply"]["kind"] == "clarification" and body["reply"]["text"]
+    assert [q["option_id"] for q in body["quick_replies"]] == ["1.5", "1.5.3"]
+    assert body["case"]["location"]["smp"] and body["case"]["activity"]["status"] == "ambiguous"
+
+    second = live_client.post("/api/v1/chat", json={
+        "conversation_id": body["conversation_id"], "message": "Para llevar. El local tiene 40 m2",
+    }).json()
+    assert second["state"] == "case_ready" and second["reply"]["kind"] == "case_result"
+    assert second["case"]["activity"]["code"] == "1.5.3"
+    assert second["case"]["procedure_type_mapping"]["procedure_type_code"] == "DDRR_E"
+    assert second["case"]["query"]["parameters"]["surface_m2"] == 40
+
+    history = live_client.get(f"/api/v1/chat/{body['conversation_id']}").json()
+    assert [t["reply"]["kind"] for t in history["turns"]] == ["clarification", "case_result"]
+    with psycopg.connect(settings.database_url) as conn, conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM query_runs WHERE conversation_id = %s", (body["conversation_id"],))
+        assert cur.fetchone()[0] == 2

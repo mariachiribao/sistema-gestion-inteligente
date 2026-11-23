@@ -1,0 +1,36 @@
+{
+  "_request": {
+    "conversation_id": "7f3c2a10-5b1e-4c8a-9d2f-6a1b0c9e8d71",
+    "message": "¿Qué marca de cafetera me recomendás?",
+    "choice": null
+  },
+  "contract_version": "chat-1.0",
+  "conversation_id": "7f3c2a10-5b1e-4c8a-9d2f-6a1b0c9e8d71",
+  "turn_id": "00000000-0000-4000-8000-000000000005",
+  "request_id": "10000000-0000-4000-8000-000000000005",
+  "generated_at": "2026-11-23T22:05:00.000000+00:00",
+  "state": "case_ready",
+  "reply": {
+    "kind": "out_of_scope",
+    "text": "Eso no lo puedo responder: solo tengo información oficial sobre si tu comercio puede funcionar en esa dirección y sobre el trámite de habilitación. Si querés, te cuento los requisitos o los pasos del trámite.",
+    "notices": [],
+    "citations": []
+  },
+  "quick_replies": [],
+  "missing": [],
+  "case_changed": false,
+  "case": null,
+  "warnings": [],
+  "execution": {
+    "ai_used": true,
+    "models": [
+      "gemini-3.5-flash-lite"
+    ],
+    "fallback": null
+  },
+  "trace": {
+    "query_run_id": "20000000-0000-4000-8000-000000000005",
+    "persistence_status": "stored",
+    "latency_ms": 1610
+  }
+}

@@ -98,12 +98,15 @@ class Settings(BaseSettings):
     # Tope de respuestas del LLM por día (reinicio a la medianoche del Pacífico, como la cuota de
     # Gemini). 0 = sin tope. Ajustar a los límites reales del proyecto en AI Studio.
     assistant_daily_llm_limit: int = 200
+    # Chat conversacional (POST /api/v1/chat). El tope diario de arriba cuenta también sus llamadas al LLM.
+    chat_enabled: bool = True
 
     # Rate limiting (en memoria, por proceso; ver app/core/rate_limit.py)
     rate_limit_enabled: bool = True
     rate_limit_default_per_minute: int = 120
     rate_limit_territory_per_minute: int = 30
     rate_limit_assistant_per_minute: int = 10
+    rate_limit_chat_per_minute: int = 20
     # Cantidad de proxies confiables delante de la API (0 = usar la IP de la conexión).
     trusted_proxy_hops: int = 0
     # Secreto compartido con el servidor del frontend (server actions en Cloudflare). Con él,
@@ -160,6 +163,7 @@ class Settings(BaseSettings):
         "rate_limit_default_per_minute",
         "rate_limit_territory_per_minute",
         "rate_limit_assistant_per_minute",
+        "rate_limit_chat_per_minute",
     )
     @classmethod
     def validate_positive_ints(cls, value: int) -> int:

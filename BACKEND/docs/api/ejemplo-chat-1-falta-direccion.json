@@ -1,0 +1,48 @@
+{
+  "_request": {
+    "conversation_id": null,
+    "message": "Hola, quiero abrir una cafetería",
+    "choice": null
+  },
+  "contract_version": "chat-1.0",
+  "conversation_id": "4b8e1d22-0c7a-4f3e-8a61-2d9c5e7f1a04",
+  "turn_id": "00000000-0000-4000-8000-000000000001",
+  "request_id": "10000000-0000-4000-8000-000000000001",
+  "generated_at": "2026-11-23T22:01:00.000000+00:00",
+  "state": "collecting",
+  "reply": {
+    "kind": "clarification",
+    "text": "¡Qué bueno! Para decirte si tu cafetería puede funcionar y qué trámite te corresponde necesito dos datos:\n1. ¿En qué dirección de CABA está el local (calle y altura)?\n2. ¿Vas a tener mesas para que la gente consuma ahí, o es solo para llevar? Cambia bastante el trámite: para llevar puede ir por la vía exprés, que es gratuita.",
+    "notices": [],
+    "citations": []
+  },
+  "quick_replies": [
+    {
+      "option_id": "1.5",
+      "label": "Con mesas para consumir en el local"
+    },
+    {
+      "option_id": "1.5.3",
+      "label": "Solo para llevar"
+    }
+  ],
+  "missing": [
+    "address",
+    "activity_choice"
+  ],
+  "case_changed": false,
+  "case": null,
+  "warnings": [],
+  "execution": {
+    "ai_used": true,
+    "models": [
+      "gemini-3.5-flash-lite"
+    ],
+    "fallback": null
+  },
+  "trace": {
+    "query_run_id": "20000000-0000-4000-8000-000000000001",
+    "persistence_status": "stored",
+    "latency_ms": 2140
+  }
+}

@@ -114,9 +114,30 @@ class FakeAssistantService:
         return self.result
 
 
+class FakeChatService:
+    """Registra la llamada y devuelve una respuesta fija (o lanza la excepción indicada)."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.error: Exception | None = None
+
+    async def handle(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        return {"contract_version": "chat-1.0", "conversation_id": "c", "state": "collecting",
+                "reply": {"kind": "clarification", "text": "¿Con mesas o para llevar?", "notices": [], "citations": []}}
+
+    async def history(self, conversation_id):
+        if self.error is not None:
+            raise self.error
+        return {"conversation_id": str(conversation_id), "turns": [], "case": None}
+
+
 @pytest.fixture
 def fakes():
     return {
+        "chat": FakeChatService(),
         "assistant": FakeAssistantService(),
         "flow": FakeTerritoryFlow(),
         "territory_repository": FakeTerritoryRepository(),
@@ -138,6 +159,7 @@ def client(fakes, monkeypatch):
         "territory_flow_service": fakes["flow"],
         "source_repository": FakeSourceRepository(),
         "assistant_service": fakes["assistant"],
+        "chat_service": fakes["chat"],
         # Límite holgado por defecto; los tests de rate limit instalan uno propio.
         "rate_limiter": SlidingWindowRateLimiter(limits_per_minute={}, default_per_minute=10_000),
     }

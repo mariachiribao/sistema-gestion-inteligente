@@ -51,6 +51,7 @@ Lo que queda afuera es el conocimiento propio del modelo. Lo exige el requisito 
 |---|---|---|
 | Intérprete de entrada (opcional) | Extraer actividad, dirección y m² de texto libre en `/territory` | `gemini-3.5-flash-lite` (JSON por esquema) |
 | Asistente (`/assistant`) | Responder preguntas de seguimiento con fuentes citadas | `gemini-3.5-flash-lite` |
+| Chat (`/chat`, 0.5.0) | Conducir la conversación: decidir qué preguntar y redactar, sobre un estado determinista (faltantes y opciones válidas). Extrae datos del mensaje solo si la extracción determinista no encontró nada, y todo lo que propone se valida. Las preguntas con el caso listo van al asistente. Contrato → [CHAT.md](api/CHAT.md) | `gemini-3.5-flash-lite` (extracción y respuesta en JSON por esquema) |
 | Embeddings | Indexar el corpus y las preguntas | `gemini-embedding-2`, 1024 dimensiones |
 
 ## 2. Cómo funciona
