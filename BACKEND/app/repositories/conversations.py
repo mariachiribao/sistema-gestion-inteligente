@@ -47,45 +47,64 @@ class ConversationRepository:
         turn: dict[str, Any],
         linked_run_ids: list[uuid.UUID],
     ) -> uuid.UUID:
-        """Guarda el turno y el estado nuevo de la conversación en una sola transacción."""
+        """Guarda el turno y el estado nuevo de la conversación con UNA sentencia atómica.
+
+        Las CTE que modifican datos se ejecutan juntas o no se ejecuta ninguna, así que alcanza con
+        autocommit: un solo viaje a la base (Render está lejos de Supabase y cada viaje cuesta
+        ~200 ms; con BEGIN/3 sentencias/COMMIT eran ~0,9 s por turno).
+        """
+        params = {
+            "cid": conversation_id, "slots": Jsonb(slots), "pending": Jsonb(pending),
+            "case_run": current_case_run_id, "request_id": turn["request_id"],
+            "user_message": turn["user_message"], "choice": turn.get("choice_option_id"),
+            "kind": turn["reply_kind"], "text": turn["reply_text"],
+            "quick": Jsonb(turn.get("quick_replies") or []), "state": turn["state"],
+            "missing": turn.get("missing") or [], "extraction": Jsonb(turn.get("extraction") or {}),
+            "turn_case_run": turn.get("case_run_id"), "assistant_run": turn.get("assistant_run_id"),
+            "llm_calls": turn.get("llm_calls", 0), "models": turn.get("models") or [],
+            "fallback": turn.get("fallback"), "latency": turn.get("latency_ms"),
+            "linked": list(linked_run_ids),
+        }
         async with connection() as conn:
-            async with conn.transaction(), conn.cursor() as cur:
-                await cur.execute(
-                    """
-                    UPDATE public.conversations
-                    SET slots = %s, pending = %s, current_case_run_id = %s, updated_at = now(),
-                        turn_count = turn_count + 1
-                    WHERE id = %s
-                    RETURNING turn_count
-                    """,
-                    (Jsonb(slots), Jsonb(pending), current_case_run_id, conversation_id),
-                )
-                turn_index = (await cur.fetchone())[0]
-                await cur.execute(
-                    """
-                    INSERT INTO public.conversation_turns (
-                        conversation_id, turn_index, request_id, user_message, choice_option_id,
-                        reply_kind, reply_text, quick_replies, state, missing, extraction,
-                        case_run_id, assistant_run_id, llm_calls, models, fallback, latency_ms
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id
-                    """,
-                    (
-                        conversation_id, turn_index, turn["request_id"], turn["user_message"],
-                        turn.get("choice_option_id"), turn["reply_kind"], turn["reply_text"],
-                        Jsonb(turn.get("quick_replies") or []), turn["state"], turn.get("missing") or [],
-                        Jsonb(turn.get("extraction") or {}), turn.get("case_run_id"), turn.get("assistant_run_id"),
-                        turn.get("llm_calls", 0), turn.get("models") or [], turn.get("fallback"),
-                        turn.get("latency_ms"),
-                    ),
-                )
-                turn_id = (await cur.fetchone())[0]
-                if linked_run_ids:
+            await conn.set_autocommit(True)
+            try:
+                async with conn.cursor() as cur:
                     await cur.execute(
-                        "UPDATE public.query_runs SET conversation_id = %s WHERE id = ANY(%s) AND conversation_id IS NULL",
-                        (conversation_id, list(linked_run_ids)),
+                        """
+                        WITH conv AS (
+                            UPDATE public.conversations
+                            SET slots = %(slots)s, pending = %(pending)s, current_case_run_id = %(case_run)s,
+                                updated_at = now(), turn_count = turn_count + 1
+                            WHERE id = %(cid)s
+                            RETURNING id, turn_count
+                        ), turn AS (
+                            INSERT INTO public.conversation_turns (
+                                conversation_id, turn_index, request_id, user_message, choice_option_id,
+                                reply_kind, reply_text, quick_replies, state, missing, extraction,
+                                case_run_id, assistant_run_id, llm_calls, models, fallback, latency_ms
+                            )
+                            SELECT conv.id, conv.turn_count, %(request_id)s, %(user_message)s, %(choice)s,
+                                   %(kind)s, %(text)s, %(quick)s, %(state)s, %(missing)s, %(extraction)s,
+                                   %(turn_case_run)s, %(assistant_run)s, %(llm_calls)s, %(models)s,
+                                   %(fallback)s, %(latency)s
+                            FROM conv
+                            RETURNING id
+                        ), linked AS (
+                            UPDATE public.query_runs SET conversation_id = %(cid)s
+                            WHERE id = ANY(%(linked)s::uuid[]) AND conversation_id IS NULL
+                              AND EXISTS (SELECT 1 FROM conv)
+                            RETURNING id
+                        )
+                        SELECT id FROM turn
+                        """,
+                        params,
                     )
-        return turn_id
+                    row = await cur.fetchone()
+            finally:
+                await conn.set_autocommit(False)
+        if row is None:
+            raise LookupError(f"conversation {conversation_id} not found")
+        return row[0]
 
     async def recent_messages(self, conversation_id: uuid.UUID, max_turns: int) -> list[tuple[str, str]]:
         """Últimos intercambios (mensaje, respuesta) en orden cronológico. Se leen de la base:

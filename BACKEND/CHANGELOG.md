@@ -23,7 +23,8 @@ Formato: una sección por versión, de la más reciente a la más antigua. Estad
 - Topes diarios en una sola consulta por turno (antes 8: 2 tablas × 2 modelos × 2 etapas).
 - Catálogo de rubros en memoria por 5 minutos (`ActivityRepository`, compartido con `/territory`): antes se recargaba completo en cada resolución, hasta 6 veces por turno.
 - Vía de trámite de las opciones en memoria; caso, historial y uso de la IA se leen en paralelo; sin lectura de historial en conversaciones nuevas.
-- `trace.stages_ms` en la respuesta y en el log (`load`, `extract`, `evaluate`, `state`, `reply`, `save`) para ver dónde se va el tiempo. En local, un turno tarda 1,3–1,9 s y casi todo es la respuesta de Gemini.
+- El turno se guarda con una sola sentencia atómica (CTE) en autocommit: 1 viaje a la base en vez de 5 (~0,9 s → ~0,2 s desde Render).
+- `trace.stages_ms` en la respuesta y en el log (`load`, `extract`, `evaluate`, `state`, `reply`, `save`) para ver dónde se va el tiempo. En local, un turno tarda 1,3–1,9 s y casi todo es la respuesta de Gemini. En Render, tras estos cambios, 10–12 s: el resto es `evaluate` (flujo de `/territory`, 5–8 s) porque Render corre en Oregón y Supabase en São Paulo (~200 ms por consulta).
 
 **Evaluación con Gemini real** (`scripts/eval_chat.py`, `tests/chat_eval.jsonl`, 11 conversaciones / 20 turnos, sin base de datos): **20/20**, latencia p50 2,4 s. Cubre repregunta del rubro, respuesta libre ("se lo lleva caminando"), falta de dirección y de superficie, > 200 m² (la vía exprés no aplica), "¿y si pongo mesas?", pregunta antes de elegir (no inventa costos), fuera de alcance e inyección de instrucciones. Hallazgos corregidos:
   - "En Av. Corrientes 2500, para llevar" no resolvía el rubro (el alias se prueba ahora con cada fragmento del mensaje y la IA se consulta si queda una elección pendiente).
