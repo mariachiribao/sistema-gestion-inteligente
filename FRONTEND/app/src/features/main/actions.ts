@@ -113,6 +113,9 @@ export async function consultarTerritorioConDatos(
   const payload: Record<string, any> = {
     activity: actividad,
     address: direccion,
+    // Pide el polígono oficial de la parcela (territory.parcel.geometry, MultiPolygon EPSG:4326).
+    // Sin esto el backend devuelve geometry: null y el mapa dibuja un rectángulo aproximado.
+    include_geometry: true,
   };
   if (superficieM2 && superficieM2 > 0) {
     payload.surface_m2 = superficieM2;
