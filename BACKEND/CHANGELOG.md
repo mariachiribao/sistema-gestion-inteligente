@@ -19,6 +19,12 @@ Formato: una sección por versión, de la más reciente a la más antigua. Estad
 - Pausa por cuota: después de un 429, ese modelo falla al instante durante la espera que indica Gemini (60 s por defecto) y las llamadas pasan al respaldo sin gastar otro pedido.
 - Las llamadas JSON del chat fallan rápido (15 s, sin reintentos en el principal) para pasar al respaldo; antes heredaban 30 s × 3 intentos (un turno llegó a 49 s con errores 503 de Gemini).
 
+**Rendimiento del chat** (el primer smoke en Render tardó 19–24 s por turno):
+- Topes diarios en una sola consulta por turno (antes 8: 2 tablas × 2 modelos × 2 etapas).
+- Catálogo de rubros en memoria por 5 minutos (`ActivityRepository`, compartido con `/territory`): antes se recargaba completo en cada resolución, hasta 6 veces por turno.
+- Vía de trámite de las opciones en memoria; caso, historial y uso de la IA se leen en paralelo; sin lectura de historial en conversaciones nuevas.
+- `trace.stages_ms` en la respuesta y en el log (`load`, `extract`, `evaluate`, `state`, `reply`, `save`) para ver dónde se va el tiempo. En local, un turno tarda 1,3–1,9 s y casi todo es la respuesta de Gemini.
+
 **Evaluación con Gemini real** (`scripts/eval_chat.py`, `tests/chat_eval.jsonl`, 11 conversaciones / 20 turnos, sin base de datos): **20/20**, latencia p50 2,4 s. Cubre repregunta del rubro, respuesta libre ("se lo lleva caminando"), falta de dirección y de superficie, > 200 m² (la vía exprés no aplica), "¿y si pongo mesas?", pregunta antes de elegir (no inventa costos), fuera de alcance e inyección de instrucciones. Hallazgos corregidos:
   - "En Av. Corrientes 2500, para llevar" no resolvía el rubro (el alias se prueba ahora con cada fragmento del mensaje y la IA se consulta si queda una elección pendiente).
   - "¿Y si pongo mesas?" no funcionaba si la persona había llegado directo a 1.5.3: se guardan las alternativas del alias general.

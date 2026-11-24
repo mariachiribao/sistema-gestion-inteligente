@@ -165,8 +165,8 @@ class MemoryConversations:
     async def list_turns(self, conversation_id):
         return self.turns[conversation_id]
 
-    async def count_model_calls_today(self, model):
-        return sum(t["models"].count(model) for turns in self.turns.values() for t in turns)
+    async def count_calls_today_by_model(self, models):
+        return {m: sum(t["models"].count(m) for turns in self.turns.values() for t in turns) for m in models}
 
 
 class FakeRuns:
@@ -421,3 +421,22 @@ def test_y_si_tuviera_mesas_sin_haber_pasado_por_la_ambiguedad(chat):
     chat.llm.fail = True
     back = chat.send("para llevar", first["conversation_id"])
     assert back["case"]["activity"]["code"] == "1.5.3"
+
+
+def test_el_catalogo_de_rubros_se_carga_una_vez_y_se_reutiliza(monkeypatch):
+    # Un turno resuelve varias veces (mensaje, alias + fragmentos, alternativas): antes cada
+    # resolución recargaba el catálogo completo desde la base.
+    class Counting(ActivityRepository):
+        loads = 0
+
+        async def _load_catalog(self):
+            Counting.loads += 1
+            return await CatalogRepository._catalog(self)
+
+    repo = Counting()
+    for text in ("cafetería", "cafetería para llevar", "café con mesas"):
+        asyncio.run(repo.resolve_from_text(text))
+    assert Counting.loads == 1
+    monkeypatch.setattr(Counting, "CATALOG_TTL_SECONDS", 0.0)
+    asyncio.run(repo.resolve_from_text("cafetería"))
+    assert Counting.loads == 2

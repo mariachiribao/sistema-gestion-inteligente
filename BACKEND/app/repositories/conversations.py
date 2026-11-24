@@ -122,19 +122,34 @@ class ConversationRepository:
             for r in rows
         ]
 
-    async def count_model_calls_today(self, model: str) -> int:
-        """Llamadas del chat a `model` desde la medianoche del Pacífico (reinicio de cuota de Gemini).
+    async def count_calls_today_by_model(self, models: list[str]) -> dict[str, int]:
+        """Llamadas al LLM de hoy por modelo, chat + asistente, en una sola consulta.
 
-        `models` guarda una entrada por llamada (con repeticiones), así que se cuentan todas.
+        Desde la medianoche del Pacífico (reinicio de la cuota de Gemini). El chat guarda una entrada
+        por llamada en `conversation_turns.models`; el asistente, una fila en `query_runs` con su modelo.
         """
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 """
-                SELECT count(*) FROM public.conversation_turns t, unnest(t.models) AS m(name)
-                WHERE m.name = %s
-                  AND t.created_at >= (date_trunc('day', now() AT TIME ZONE 'America/Los_Angeles')
-                                       AT TIME ZONE 'America/Los_Angeles')
+                WITH since AS (
+                    SELECT date_trunc('day', now() AT TIME ZONE 'America/Los_Angeles')
+                           AT TIME ZONE 'America/Los_Angeles' AS t
+                )
+                SELECT name, sum(n)::int FROM (
+                    SELECT m.name, count(*) AS n
+                    FROM public.conversation_turns ct, unnest(ct.models) AS m(name), since
+                    WHERE ct.created_at >= since.t AND m.name = ANY(%(models)s)
+                    GROUP BY m.name
+                    UNION ALL
+                    SELECT am.model_name, count(*)
+                    FROM public.query_runs q
+                    JOIN public.ai_models am ON am.id = q.chat_model_id, since
+                    WHERE q.execution_mode = 'ai_assisted' AND q.started_at >= since.t
+                      AND am.model_name = ANY(%(models)s)
+                    GROUP BY am.model_name
+                ) usage GROUP BY name
                 """,
-                (model,),
+                {"models": list(models)},
             )
-            return int((await cur.fetchone())[0])
+            counts = {row[0]: int(row[1]) for row in await cur.fetchall()}
+        return {model: counts.get(model, 0) for model in models}

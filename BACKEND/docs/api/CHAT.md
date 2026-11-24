@@ -52,7 +52,8 @@ El historial lo guarda el servidor: no se envía. Para empezar de cero, `convers
   "case": { /* respuesta completa de /territory (contract_version 1.2) */ },
   "warnings": ["ACTIVITY_CONFIRMATION_REQUIRED"],
   "execution": { "ai_used": true, "models": ["gemini-3.5-flash-lite"], "fallback": null },
-  "trace": { "query_run_id": "uuid", "persistence_status": "stored", "latency_ms": 8930 }
+  "trace": { "query_run_id": "uuid", "persistence_status": "stored", "latency_ms": 8930,
+             "stages_ms": { "load": 20, "extract": 0, "evaluate": 7100, "state": 5, "reply": 1600, "save": 40 } }
 }
 ```
 

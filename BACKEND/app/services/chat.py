@@ -59,6 +59,14 @@ _FRAGMENT_SPLIT = re.compile(r"[,.;:¿?¡!]|\s+(?:y|pero|aunque)\s+", re.IGNOREC
 CASE_FIELDS = ("address", "activity_code", "activity_text", "surface_m2", "street_width_m", "frontage_m")
 
 
+async def _none() -> None:
+    return None
+
+
+async def _empty() -> list:
+    return []
+
+
 class ConversationNotFoundError(LookupError):
     pass
 
@@ -107,7 +115,9 @@ class ChatService:
         self.mappings = mappings or ActivityTramiteMappingRepository()
         self.conversations = conversations or ConversationRepository()
         self.assistant_runs = assistant_runs or AssistantRepository()
-        self.budget = LLMBudget(settings, conversations=self.conversations, assistant_runs=self.assistant_runs)
+        self.budget = LLMBudget(settings, conversations=self.conversations)
+        # Vía de trámite por rubro (para las opciones): cambia solo con migraciones.
+        self._procedure_cache: dict[int, tuple[float, str | None]] = {}
 
     # ------------------------------------------------------------------ API
     async def handle(
@@ -119,6 +129,7 @@ class ChatService:
         request_id: uuid.UUID,
     ) -> dict[str, Any]:
         started = time.monotonic()
+        is_new = conversation_id is None
         if conversation_id is None:
             conversation = await self.conversations.create()
         else:
@@ -129,16 +140,27 @@ class ChatService:
         slots = {**empty_slots(), **(conversation.get("slots") or {})}
         pending = conversation.get("pending") or {}
         case_run_id = conversation.get("current_case_run_id")
-        case = await self.conversations.get_case(case_run_id) if case_run_id else None
+        timings: dict[str, int] = {}
+        mark = time.monotonic()
+        # Lecturas independientes en paralelo: caso vigente, historial y uso de la IA de hoy.
+        primaries = [self.settings.gemini_extract_model, self.settings.gemini_chat_model]
+        case, recent, usage = await asyncio.gather(
+            self.conversations.get_case(case_run_id) if case_run_id else _none(),
+            _empty() if is_new else self.conversations.recent_messages(
+                conversation_id, max(1, self.settings.assistant_max_history // 2)),
+            self.budget.usage(primaries) if self.llm else _none(),
+        )
+        # Modelos con tope disponible hoy: principal → respaldo. Vacío = respaldo determinista.
+        extract_models = self.budget.allowed(self.settings.gemini_extract_model, usage) if self.llm else []
+        reply_models = self.budget.allowed(self.settings.gemini_chat_model, usage) if self.llm else []
+        timings["load"] = int((time.monotonic() - mark) * 1000)
+        mark = time.monotonic()
 
         # Datos personales fuera antes de extraer, enviar a la IA o guardar.
         message, redacted = redact_personal_data(" ".join((message or "").split()))
         warnings: list[str] = ["PERSONAL_DATA_REDACTED"] if redacted else []
         models: list[str] = []  # un modelo por llamada al LLM (para los topes diarios)
         fallback: str | None = None
-        # Modelos con tope disponible hoy: principal → respaldo. Vacío = respaldo determinista.
-        extract_models = await self.budget.allowed_models(self.settings.gemini_extract_model) if self.llm else []
-        reply_models = await self.budget.allowed_models(self.settings.gemini_chat_model) if self.llm else []
 
         # 1-2. Extraer y validar
         options = [ChatOption(**o) for o in pending.get("options") or []]
@@ -172,6 +194,8 @@ class ChatService:
                 "pregunta" if resolved_activity(case) else "datos_del_caso"
             )
 
+        timings["extract"] = int((time.monotonic() - mark) * 1000)
+        mark = time.monotonic()
         # 3. Evaluar el caso si cambió algún dato
         changed = self._apply(extraction, slots)
         case_changed = False
@@ -187,6 +211,8 @@ class ChatService:
                     linked_runs.append(case_run_id)
                 warnings.extend(w for w in new_case.get("warnings") or [] if w == "ACTIVITY_CONFIRMATION_REQUIRED")
 
+        timings["evaluate"] = int((time.monotonic() - mark) * 1000)
+        mark = time.monotonic()
         # 4. Estado determinista
         options = await self._options(case) if activity_candidates(case) else []
         state = compute_state(slots, case, options)
@@ -207,10 +233,11 @@ class ChatService:
             "alternatives": alternatives,
         }
 
+        timings["state"] = int((time.monotonic() - mark) * 1000)
+        mark = time.monotonic()
         # 5. Responder
         history = [
-            m for user_msg, reply in await self.conversations.recent_messages(
-                conversation_id, max(1, self.settings.assistant_max_history // 2))
+            m for user_msg, reply in recent
             for m in (ChatMessage("user", user_msg), ChatMessage("assistant", cites.strip_markers(reply)))
             if m.content
         ]
@@ -282,6 +309,8 @@ class ChatService:
             ]
             reply = {"kind": kind, "text": text, "notices": notices, "citations": citations}
 
+        timings["reply"] = int((time.monotonic() - mark) * 1000)
+        mark = time.monotonic()
         llm_calls = len(models)
         if self.budget.backup_model and self.budget.backup_model in models:
             warnings.append("AI_BACKUP_MODEL_USED")
@@ -305,8 +334,9 @@ class ChatService:
             logger.exception("chat_turn_persist_failed request_id=%s", request_id)
             persistence = "unavailable"
 
-        logger.info("chat turn state=%s kind=%s missing=%s llm_calls=%d fallback=%s latency_ms=%d",
-                    state.state, reply["kind"], state.missing, llm_calls, fallback, latency_ms)
+        timings["save"] = int((time.monotonic() - mark) * 1000)
+        logger.info("chat turn state=%s kind=%s missing=%s llm_calls=%d fallback=%s latency_ms=%d stages_ms=%s",
+                    state.state, reply["kind"], state.missing, llm_calls, fallback, latency_ms, timings)
         return {
             "contract_version": CONTRACT_VERSION,
             "conversation_id": str(conversation_id),
@@ -322,7 +352,8 @@ class ChatService:
             "warnings": list(dict.fromkeys(warnings)),
             "execution": {"ai_used": bool(used_models), "models": used_models, "fallback": fallback},
             "trace": {"query_run_id": str(assistant_run_id or case_run_id) if (assistant_run_id or case_run_id) else None,
-                      "persistence_status": persistence, "latency_ms": latency_ms},
+                      "persistence_status": persistence, "latency_ms": latency_ms,
+                      "stages_ms": timings},
         }
 
     async def history(self, conversation_id: uuid.UUID) -> dict[str, Any]:
@@ -473,11 +504,17 @@ class ChatService:
         options: list[ChatOption] = []
         for candidate in candidates:
             procedure = None
-            try:
-                mapping = await self.mappings.for_activity(int(candidate["id"]))
-                procedure = mapping.get("procedure_type_label")
-            except Exception:  # noqa: BLE001 - la vía es contexto, no bloquea la pregunta
-                logger.warning("chat_option_mapping_unavailable code=%s", candidate.get("code"))
+            activity_id = int(candidate["id"])
+            cached = self._procedure_cache.get(activity_id)
+            if cached and time.monotonic() - cached[0] < 300:
+                procedure = cached[1]
+            else:
+                try:
+                    mapping = await self.mappings.for_activity(activity_id)
+                    procedure = mapping.get("procedure_type_label")
+                    self._procedure_cache[activity_id] = (time.monotonic(), procedure)
+                except Exception:  # noqa: BLE001 - la vía es contexto, no bloquea la pregunta
+                    logger.warning("chat_option_mapping_unavailable code=%s", candidate.get("code"))
             options.append(ChatOption(option_id=str(candidate["code"]), code=str(candidate["code"]),
                                       name=str(candidate.get("name")), procedure=procedure))
         return options
