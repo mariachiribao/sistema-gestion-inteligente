@@ -42,7 +42,11 @@ export async function consultarTerritorioConDatos(input: TerritoryInput) {
   const backendUrl = process.env.BACKEND_URL;
   if (!backendUrl) throw new Error("BACKEND_URL no configurada");
 
-  const payload: Record<string, unknown> = {
+  const payload: Record<string, any> = {
+    activity: actividad,
+    address: direccion,
+    // Pide el polígono oficial de la parcela (territory.parcel.geometry, MultiPolygon EPSG:4326).
+    // Sin esto el backend devuelve geometry: null y el mapa dibuja un rectángulo aproximado.
     include_geometry: true,
   };
 
