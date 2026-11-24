@@ -12,6 +12,12 @@ export type UbicacionMapaModal = {
   cargandoDireccion: boolean
 }
 
+export type OpcionActividad = {
+  label: string
+  code?: string
+  optionId?: string
+}
+
 export type ConsultaContextValue = {
   texto: string
   cargando: boolean
@@ -28,6 +34,10 @@ export type ConsultaContextValue = {
   setTexto: (texto: string) => void
   consultar: (e?: React.FormEvent) => void
   editar: (e?: React.FormEvent) => void
+  conversationId: string | null
+  replyText: string | null
+  opcionesActividad: OpcionActividad[]
+  seleccionarOpcionActividad: (opcion: OpcionActividad) => Promise<void>
   confirmarConsulta: (e?: React.FormEvent) => void
   seleccionarUbicacionEnMapa: (lat: number, lng: number) => void
   cerrarUbicacionMapaModal: () => void

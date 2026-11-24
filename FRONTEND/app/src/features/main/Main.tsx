@@ -9,19 +9,8 @@ export function Main() {
   const { pendiente, cargando, editar, confirmarConsulta } = useConsulta()
 
   return (
-    <section className="h-[95%] pb-10">
+    <section className="h-[95%]">
       <Banner />
-      <HowToWork />
-
-      {pendiente && (
-        <PopUpConfirmarConsulta
-          actividad={pendiente.activity ?? ""}
-          ubicacion={pendiente.address ?? ""}
-          cargando={cargando}
-          onEditar={editar}
-          onConfirmar={confirmarConsulta}
-        />
-      )}
     </section>
   )
 }

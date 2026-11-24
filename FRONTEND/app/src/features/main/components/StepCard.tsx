@@ -1,5 +1,6 @@
 'use client'
 
+import { debug } from 'node:console'
 import { useRef, useState } from 'react'
 
 interface ExtraItems {
@@ -29,7 +30,7 @@ interface StepCardProps {
   requirementsTitle?: string
   moreButtonOpen: string
   moreButtonClose: string
-  footerNote?: string
+  footerNotes?: string[]
   footerLink?: string
 }
 
@@ -44,7 +45,7 @@ export function StepCard({
   requirementsTitle,
   moreButtonOpen,
   moreButtonClose,
-  footerNote,
+  footerNotes,
   footerLink,
 }: StepCardProps) {
   const [open, setOpen] = useState(false)
@@ -180,7 +181,7 @@ export function StepCard({
   return (
     <div
       className="flex flex-col rounded-xl  bg-white p-5 shadow-sm border border-gray-100 border-t-[3px]"
-            ref={cardRef}
+      ref={cardRef}
 
       style={{ borderTopColor: colors.accent, backgroundColor: colors.bgCard }}
     >
@@ -312,11 +313,17 @@ export function StepCard({
                 </>
               </div>
 
-              {footerNote && (
-                <p className="mt-5 text-gray-700" style={{ ...type.footer, color: colors.footerNoteText }}>
-                  {footerNote}
-                </p>
-              )}
+              {footerNotes?.map((footerNote, index) => {
+                return (
+                  <p
+                    key={index}
+                    className={`${index == 0 ? "mt-5" : "mt-2"} text-gray-700`}
+                    style={{ ...type.footer, color: colors.footerNoteText }}
+                  >
+                    {footerNote}
+                  </p>
+                );
+              })}
 
               {footerLink && (
                 <a
