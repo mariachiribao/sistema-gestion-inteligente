@@ -98,14 +98,25 @@ class Settings(BaseSettings):
     # Tope de respuestas del LLM por día (reinicio a la medianoche del Pacífico, como la cuota de
     # Gemini). 0 = sin tope. Ajustar a los límites reales del proyecto en AI Studio.
     assistant_daily_llm_limit: int = 200
+    # Modelo de respaldo (otra cuota de Gemini): se usa si el principal falla o llega a su tope diario,
+    # con un tope propio. Vacío = sin respaldo. Aplica al chat y al asistente.
+    gemini_backup_model: str = "gemini-3.1-flash-lite"
+    ai_backup_daily_limit: int = 100
+    # Chat conversacional (POST /api/v1/chat). Los topes diarios cuentan también sus llamadas al LLM.
+    chat_enabled: bool = True
 
     # Rate limiting (en memoria, por proceso; ver app/core/rate_limit.py)
     rate_limit_enabled: bool = True
     rate_limit_default_per_minute: int = 120
     rate_limit_territory_per_minute: int = 30
     rate_limit_assistant_per_minute: int = 10
+    rate_limit_chat_per_minute: int = 20
     # Cantidad de proxies confiables delante de la API (0 = usar la IP de la conexión).
     trusted_proxy_hops: int = 0
+    # Secreto compartido con el servidor del frontend (server actions en Cloudflare). Con él,
+    # el frontend informa la IP real del usuario en X-SGI-Client-IP y el límite se aplica por
+    # usuario y no a la IP de Cloudflare, compartida por todos. Vacío = desactivado.
+    frontend_proxy_secret: SecretStr | None = None
 
     # Territory
     territory_land_use_limit: int = 20
@@ -156,6 +167,7 @@ class Settings(BaseSettings):
         "rate_limit_default_per_minute",
         "rate_limit_territory_per_minute",
         "rate_limit_assistant_per_minute",
+        "rate_limit_chat_per_minute",
     )
     @classmethod
     def validate_positive_ints(cls, value: int) -> int:
@@ -181,6 +193,10 @@ class Settings(BaseSettings):
         if self.trusted_proxy_hops < 0:
             raise ValueError("trusted_proxy_hops no puede ser negativo")
 
+        proxy_secret = self.frontend_proxy_key()
+        if proxy_secret is not None and len(proxy_secret) < 32:
+            raise ValueError("frontend_proxy_secret debe tener al menos 32 caracteres")
+
         if self.db_max_size < self.db_min_size:
             raise ValueError(
                 "db_max_size debe ser >= db_min_size"
@@ -197,6 +213,8 @@ class Settings(BaseSettings):
             # hnsw.ef_search (40 por defecto) resultados.
             raise ValueError("rag_top_k no puede superar 10 (límite de hnsw.ef_search)")
 
+        if self.ai_backup_daily_limit < 0:
+            raise ValueError("ai_backup_daily_limit no puede ser negativo (0 = sin tope)")
         if self.assistant_daily_llm_limit < 0:
             raise ValueError("assistant_daily_llm_limit no puede ser negativo (0 = sin tope)")
 
@@ -207,6 +225,13 @@ class Settings(BaseSettings):
 
     def gemini_chat_fallback_list(self) -> list[str]:
         return [m.strip() for m in self.gemini_chat_fallback_models.split(",") if m.strip()]
+
+    def frontend_proxy_key(self) -> str | None:
+        """Secreto del frontend (o None si no está configurado). No loguear."""
+        if self.frontend_proxy_secret is None:
+            return None
+        value = self.frontend_proxy_secret.get_secret_value().strip()
+        return value or None
 
     def gemini_key(self) -> str | None:
         """Valor de la API key (o None). No loguear ni serializar el resultado."""

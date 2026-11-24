@@ -152,6 +152,14 @@ def test_generate_json_rejects_out_of_schema_output():
         run(provider.generate_json(system="s", user="u", schema=Extract))
 
 
+def test_generate_json_without_retries_fails_fast_so_the_chat_can_use_the_backup():
+    provider, models = make_provider(max_retries=2)
+    models.generate_responses += [api_error(503), text_response('{"actividad": "x"}')]
+    with pytest.raises(AIProviderError):
+        run(provider.generate_json(system="s", user="u", schema=Extract, max_retries=0))
+    assert len(models.generate_calls) == 1
+
+
 # --- embeddings -------------------------------------------------------------------
 
 def embed_response(vectors):
@@ -323,3 +331,13 @@ def test_chat_last_model_retries_once_for_504_and_503():
         with pytest.raises(AIProviderError):
             run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")]))
         assert len(models.generate_calls) == 2
+
+
+def test_quota_pauses_the_model_so_next_calls_fail_fast_and_chain_skips_it():
+    provider, models = make_provider(chat_fallback_models=["m2"])
+    models.generate_responses += [api_error(429), text_response("desde m2"), text_response("otra vez m2")]
+    assert run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")])).model == "m2"
+    # El principal quedó en pausa: la llamada siguiente no lo consulta y va directo al respaldo.
+    result = run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")]))
+    assert result.model == "m2" and [c["model"] for c in models.generate_calls] == ["chat-m", "m2", "m2"]
+    assert result.attempts[0].outcome == "quota"

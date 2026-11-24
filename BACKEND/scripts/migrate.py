@@ -1,7 +1,7 @@
 """Inspecciona migraciones locales sin aplicar SQL ni modificar la base.
 
 Desde el 17/11/2026 el historial parte de `*_baseline_production.sql` (ver
-docs/AUDITORIA_BD.md §4); las migraciones previas están en
+docs/sql/AUDITORIA_BD.md §4); las migraciones previas están en
 supabase/migrations_archive/ y no deben aplicarse. La alineación con el
 historial remoto se verifica con la CLI de Supabase antes de cualquier push.
 Este script es un preflight local, no un migrador SQL propio.

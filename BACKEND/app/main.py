@@ -28,6 +28,7 @@ from app.repositories.rag import RagRepository
 from app.repositories.sources import SourceRepository
 from app.repositories.territory import TerritoryRepository
 from app.repositories.urban_uses import UrbanUseRuleRepository
+from app.services.chat import ChatService
 from app.services.geocoding import GeocodingService
 from app.services.input_interpreter import InputInterpreterService
 from app.services.procedures import ProcedureService
@@ -111,6 +112,12 @@ async def lifespan(app: FastAPI):
         app.state.rag_repository = RagRepository()
         app.state.assistant_service = AssistantService(
             settings, llm, embeddings, rag=app.state.rag_repository
+        )
+        app.state.chat_service = ChatService(
+            settings, llm,
+            territory_flow=app.state.territory_flow_service,
+            assistant=app.state.assistant_service,
+            activities=activity_repository,
         )
 
         yield
@@ -225,9 +232,11 @@ rate_limiter = SlidingWindowRateLimiter(
     limits_per_minute={
         "territory": settings.rate_limit_territory_per_minute,
         "assistant": settings.rate_limit_assistant_per_minute,
+        "chat": settings.rate_limit_chat_per_minute,
     },
     default_per_minute=settings.rate_limit_default_per_minute,
     trusted_proxy_hops=settings.trusted_proxy_hops,
+    proxy_secret=settings.frontend_proxy_key(),
 )
 app.state.rate_limiter = rate_limiter
 

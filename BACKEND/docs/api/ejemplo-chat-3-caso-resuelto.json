@@ -1,0 +1,655 @@
+{
+  "_request": {
+    "conversation_id": "7f3c2a10-5b1e-4c8a-9d2f-6a1b0c9e8d71",
+    "message": "Para llevar. El local tiene 40 m2",
+    "choice": null
+  },
+  "contract_version": "chat-1.0",
+  "conversation_id": "7f3c2a10-5b1e-4c8a-9d2f-6a1b0c9e8d71",
+  "turn_id": "00000000-0000-4000-8000-000000000003",
+  "request_id": "10000000-0000-4000-8000-000000000003",
+  "generated_at": "2026-11-23T22:03:00.000000+00:00",
+  "state": "case_ready",
+  "reply": {
+    "kind": "case_result",
+    "text": "Listo. Una cafetería para llevar (rubro 1.5.3, Alimentación en general para llevar) es compatible con la zona de Av. Corrientes 2500 [caso]. Con 40 m² podés tramitarla por la Declaración Responsable Exprés [caso]. ¿Querés que te cuente qué documentación necesitás o cuáles son los pasos?",
+    "notices": [],
+    "citations": [
+      {
+        "n": "caso",
+        "source_code": "CASO",
+        "title": "Resultado de la consulta territorial (flujo determinista)",
+        "official": true,
+        "sources": [
+          "codigo_urbanistico",
+          "codigo_urbanistico",
+          "gcba_autorizacion_actividades_pdf",
+          "gcba_habilitacion_expres",
+          "parcelas",
+          "resolucion_96_agc_25_anexo_ii",
+          "usig"
+        ]
+      }
+    ]
+  },
+  "quick_replies": [],
+  "missing": [],
+  "case_changed": true,
+  "case": {
+    "contract_version": "1.2",
+    "request_id": "d8d0132f-852f-4410-8190-2284dbfa902b",
+    "generated_at": "2026-11-23T23:23:50.030643+00:00",
+    "query": {
+      "text_input": null,
+      "activity_input": null,
+      "activity_code_input": "1.5.3",
+      "address_input": "Corrientes 2500",
+      "address_extracted": null,
+      "address_extraction_method": "explicit_input",
+      "address_candidate_evidence": null,
+      "input_interpretation": {
+        "status": "disabled",
+        "activity_mentions": [],
+        "address_candidate": null,
+        "parameter_fields_applied": [],
+        "rejected_candidate_count": 0
+      },
+      "address_used": "Corrientes 2500",
+      "parameters": {
+        "surface_m2": 40.0,
+        "street_width_m": null,
+        "frontage_m": null,
+        "include_geometry": true,
+        "extracted_by_ai": []
+      }
+    },
+    "execution": {
+      "mode": "deterministic",
+      "ai_used": false,
+      "ai_stages": {
+        "input_interpreter": {
+          "enabled": false,
+          "status": "disabled",
+          "used": false,
+          "called": false,
+          "candidate_count": 0,
+          "fallback": "deterministic"
+        },
+        "explanation_generator": {
+          "enabled": false,
+          "status": "disabled",
+          "used": false,
+          "called": false
+        }
+      }
+    },
+    "activity": {
+      "id": 13,
+      "code": "1.5.3",
+      "name": "Alimentación en general para llevar",
+      "category": "Comercial",
+      "mapping_status": "official",
+      "source_version_id": 15,
+      "alias_source_version_id": null,
+      "matched_alias": "Alimentación en general para llevar",
+      "match_kind": "code",
+      "resolution_method": "catalog_code",
+      "user_confirmed": true,
+      "confirmation_required": false,
+      "confirmation_status": "confirmed_by_explicit_selection"
+    },
+    "location": {
+      "address_input": "Corrientes 2500",
+      "address_normalized": "CORRIENTES AV. 2500",
+      "latitude": -34.604792,
+      "longitude": -58.401981,
+      "crs": "EPSG:4326",
+      "smp": "009-028-010B",
+      "street_code": 3174,
+      "height": 2500,
+      "from_cache": true,
+      "usig_map_url": "https://mapa.usig.buenosaires.gob.ar/?lat=-34.6047920&lng=-58.4019810",
+      "source_version_id": 3,
+      "warnings": []
+    },
+    "territory": {
+      "parcel": {
+        "id": 164724,
+        "smp": "009-028-010B",
+        "partida_ma": 206715,
+        "geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [
+                  -58.4020583,
+                  -34.6048669
+                ],
+                [
+                  -58.4020128,
+                  -34.6048256
+                ],
+                [
+                  -58.4019012,
+                  -34.6048221
+                ],
+                [
+                  -58.4018914,
+                  -34.6050049
+                ],
+                [
+                  -58.4020497,
+                  -34.6050109
+                ],
+                [
+                  -58.4020583,
+                  -34.6048669
+                ]
+              ]
+            ]
+          ]
+        },
+        "source_version_id": 2,
+        "geometry_source_version_id": 2,
+        "geometry_status": "cached",
+        "geometry_cached": true,
+        "match_method": "smp_exact",
+        "match_distance_m": null,
+        "confirmation_required": false
+      },
+      "administrative": {
+        "barrio": {
+          "id": 8,
+          "name": "Balvanera"
+        },
+        "comuna": {
+          "id": 3,
+          "name": "Comuna 3"
+        }
+      },
+      "urbanism": {
+        "status": "available",
+        "mixturas": [
+          4
+        ],
+        "special_districts": [],
+        "indicators": {
+          "catalogado": 0,
+          "rh": false,
+          "ensanche": false,
+          "apertura": false,
+          "lep": false,
+          "ci_digital": false,
+          "anac": false
+        },
+        "source_version_id": 1,
+        "rule_id": 12351
+      },
+      "land_use": [],
+      "useful_data": {
+        "barrio": "Balvanera",
+        "comuna": "Comuna 3",
+        "comisaria": "7",
+        "distrito_escolar": "Distrito Escolar   I",
+        "region_sanitaria": "I (Este)",
+        "area_hospitalaria": "HTAL. DR. J.M. RAMOS MEJÍA",
+        "comisaria_vecinal": "3C",
+        "seccion_catastral": "09"
+      },
+      "adjacent_streets": [
+        {
+          "Codigo": "12065",
+          "Nombre": "LARREA"
+        },
+        {
+          "Codigo": "1147",
+          "Nombre": "AZCUENAGA"
+        }
+      ],
+      "resolution_status": "resolved",
+      "candidate_parcels": []
+    },
+    "compatibility": {
+      "status": "compatible",
+      "activity": {
+        "id": 13,
+        "code": "1.5.3",
+        "name": "Alimentación en general para llevar",
+        "category": "Comercial",
+        "mapping_status": "official",
+        "source_version_id": 15,
+        "alias_source_version_id": null,
+        "matched_alias": "Alimentación en general para llevar",
+        "match_kind": "code"
+      },
+      "mixturas": [
+        4
+      ],
+      "selected_mixtura": 4,
+      "notes": [],
+      "evaluations": [
+        {
+          "mixtura": 4,
+          "activity_use_rule_id": 52,
+          "raw_value": "SI",
+          "source_version_id": 15,
+          "status": "compatible",
+          "status_rank": 3,
+          "notes": []
+        }
+      ],
+      "special_districts": [],
+      "inputs": {
+        "surface_m2": 40.0,
+        "street_width_m": null,
+        "frontage_m": null
+      },
+      "basis": {
+        "rule": "Cuadro de Usos del Suelo N.º 3.3",
+        "source_version_id": 1,
+        "urban_parcel_rule_id": 12351
+      },
+      "activity_confirmation_required": false,
+      "activity_mapping_provisional": false
+    },
+    "procedure_type_mapping": {
+      "mapping_id": 13,
+      "activity_code": "1.5.3",
+      "catalog_activity_name": "Alimentación en general para llevar",
+      "annex_ii_activity_name": null,
+      "procedure_type_code": "DDRR_E",
+      "procedure_type_label": "Declaración Responsable Exprés",
+      "possible_procedure_types": [],
+      "status": "confirmed",
+      "method": "exact_code_or_merged_table_cell",
+      "annex_ii_page": 1,
+      "observations": null,
+      "source_annex_id": "IF-2025-11263620-GCABA-DGHP",
+      "source_version_id": 16,
+      "source_version": "2025-03-14",
+      "source_status": "active",
+      "published_at": "2025-03-14",
+      "effective_from": null,
+      "warnings": []
+    },
+    "procedures": {
+      "status": "available",
+      "classification_is_not_a_procedure_record": true,
+      "detail_status": "available",
+      "items": [
+        {
+          "activity_procedure_id": null,
+          "id": 2,
+          "code": "habilitacion_actividad_economica_expres",
+          "name": "Habilitación de actividad económica exprés",
+          "description": "Vía simplificada con superficie máxima de 200 m² y requisitos de ubicación, accesibilidad y actividad. Si falla alguna condición, evaluar otra vía.",
+          "priority": 100,
+          "source_version_id": 16,
+          "procedure_source_version_id": 7,
+          "requisitos": [
+            {
+              "code": "SUPERFICIE_MAX_200",
+              "title": "Superficie máxima de 200 m²",
+              "description": "La superficie total no debe superar 200 m².",
+              "conditional": false,
+              "conditions": {
+                "field": "surface_m2",
+                "value": 200,
+                "operator": "lte"
+              },
+              "source_version_id": 7
+            },
+            {
+              "code": "SIN_EXPLOSIVOS",
+              "title": "No comercializar explosivos",
+              "description": "No debe comercializar explosivos.",
+              "conditional": false,
+              "conditions": {
+                "field": "merchandise",
+                "value": "explosivos",
+                "operator": "not_contains"
+              },
+              "source_version_id": 7
+            },
+            {
+              "code": "SIN_INFLAMABLES",
+              "title": "No comercializar inflamables",
+              "description": "No debe comercializar inflamables.",
+              "conditional": false,
+              "conditions": {
+                "field": "merchandise",
+                "value": "inflamables",
+                "operator": "not_contains"
+              },
+              "source_version_id": 7
+            },
+            {
+              "code": "SIN_MEDICAMENTOS_SIN_ENVASAR",
+              "title": "No vender medicamentos sin envasar",
+              "description": "No debe comercializar productos medicinales sin envasar.",
+              "conditional": false,
+              "conditions": {
+                "field": "merchandise",
+                "value": "medicamentos_sin_envasar",
+                "operator": "not_contains"
+              },
+              "source_version_id": 7
+            },
+            {
+              "code": "UBICACION_NO_EXCLUIDA",
+              "title": "Ubicación admisible",
+              "description": "No estar en galerías, centros comerciales, paseos de compras, mercados, patios gastronómicos, estaciones de subte/tren, aeropuertos u otros complejos comerciales.",
+              "conditional": false,
+              "conditions": {
+                "field": "location_type",
+                "values": [
+                  "galeria",
+                  "centro_comercial",
+                  "paseo_compras",
+                  "mercado",
+                  "patio_gastronomico",
+                  "estacion_subte",
+                  "estacion_tren",
+                  "aeropuerto",
+                  "complejo_comercial"
+                ],
+                "operator": "not_in"
+              },
+              "source_version_id": 7
+            },
+            {
+              "code": "SIN_AREA_ESPECIAL",
+              "title": "Sin área especial excluida",
+              "description": "No estar en un área especial histórica, cultural, ambiental o con restricciones específicas.",
+              "conditional": false,
+              "conditions": {
+                "field": "special_area_excluded",
+                "value": false,
+                "operator": "equals"
+              },
+              "source_version_id": 7
+            },
+            {
+              "code": "EDIFICIO_NO_CATALOGADO",
+              "title": "Edificio no catalogado con restricciones",
+              "description": "No estar en edificio catalogado o restringido.",
+              "conditional": false,
+              "conditions": {
+                "field": "catalogued_or_restricted_building",
+                "value": false,
+                "operator": "equals"
+              },
+              "source_version_id": 7
+            },
+            {
+              "code": "ACCESIBILIDAD",
+              "title": "Condiciones de accesibilidad",
+              "description": "Debe cumplir condiciones de accesibilidad vigentes.",
+              "conditional": false,
+              "conditions": {
+                "field": "accessibility_compliant",
+                "value": true,
+                "operator": "equals"
+              },
+              "source_version_id": 7
+            },
+            {
+              "code": "SIN_ENTREPISO",
+              "title": "Sin entrepisos",
+              "description": "No debe haber entrepisos en las plantas a habilitar.",
+              "conditional": false,
+              "conditions": {
+                "field": "has_mezzanine",
+                "value": false,
+                "operator": "equals"
+              },
+              "source_version_id": 7
+            },
+            {
+              "code": "SIN_REGIMEN_ESPECIFICO",
+              "title": "Actividad sin régimen específico excluyente",
+              "description": "No desarrollar actividad que requiera normativa específica incompatible con la vía exprés.",
+              "conditional": false,
+              "conditions": {
+                "field": "requires_specific_regime",
+                "value": false,
+                "operator": "equals"
+              },
+              "source_version_id": 7
+            },
+            {
+              "code": "ELIGIBILIDAD_DDRR_E",
+              "title": "Cumplir las condiciones de Habilitación Exprés",
+              "description": "Verificar superficie (hasta 200 m²) y todas las exclusiones de ubicación, actividad, edificio, accesibilidad y entrepisos indicadas por AGC/GCBA. Si alguna condición no se cumple, evaluar la modalidad general correspondiente.",
+              "conditional": false,
+              "conditions": {
+                "source_url": "https://atencionvirtual.agcontrol.gob.ar/users/service/description?service=1",
+                "must_check_all_conditions": true
+              },
+              "source_version_id": 7
+            }
+          ],
+          "documentos": [
+            {
+              "code": "CAA",
+              "title": "Certificado de Aptitud Ambiental (cuando corresponda)",
+              "description": "La documentación oficial lo enumera entre los documentos complementarios; verificar su exigibilidad para el caso concreto y la modalidad elegida.",
+              "conditional": true,
+              "conditions": {
+                "source_url": "https://buenosaires.gob.ar/tramites/habilitacion-de-actividad-economica",
+                "verify_applicability": true
+              },
+              "source_version_id": 8
+            }
+          ],
+          "pasos": [
+            {
+              "order": 1,
+              "title": "Ingresar a SSIT",
+              "description": "Acceder a la plataforma SSIT de AGC con usuario y contraseña miBA.",
+              "source_version_id": 7
+            },
+            {
+              "order": 2,
+              "title": "Declarar ubicación",
+              "description": "Ingresar dirección, partida/datos catastrales o ubicación especial.",
+              "source_version_id": 7
+            },
+            {
+              "order": 3,
+              "title": "Identificar titular o firmante",
+              "description": "Ingresar CUIT de la persona solicitante.",
+              "source_version_id": 7
+            },
+            {
+              "order": 4,
+              "title": "Completar datos del local y conformidad de uso",
+              "description": "Informar dimensiones, tipo de superficie, ventilación, destino y características generales del local.",
+              "source_version_id": 7
+            },
+            {
+              "order": 5,
+              "title": "Declarar rubros y actividades",
+              "description": "Indicar el rubro del negocio y las actividades que se desarrollarán.",
+              "source_version_id": 7
+            },
+            {
+              "order": 6,
+              "title": "Confirmar y enviar",
+              "description": "Revisar datos. Si no se cumplen las condiciones, el sistema deriva a otro trámite; la información oficial indica que el CAA se genera automáticamente en esta vía.",
+              "source_version_id": 7
+            }
+          ],
+          "reglas": [],
+          "variantes": [
+            {
+              "code": "DDRR_E",
+              "name": "Declaración responsable exprés",
+              "description": "Solo aplicable cuando se cumplen todos los requisitos oficiales de la modalidad exprés. Confirmar los requisitos vigentes con AGC/GCBA.",
+              "conditions": {
+                "source_url": "https://atencionvirtual.agcontrol.gob.ar/users/service/description?service=1",
+                "surface_max_m2": 200,
+                "excluded_products": [
+                  "explosivos",
+                  "inflamables",
+                  "medicamentos sin envasar"
+                ],
+                "excluded_locations": [
+                  "galerías",
+                  "centros comerciales",
+                  "paseos de compras",
+                  "mercados",
+                  "patios gastronómicos",
+                  "estaciones de subte o tren",
+                  "aeropuertos",
+                  "complejos comerciales"
+                ],
+                "mezzanines_not_allowed": true,
+                "catalogued_building_not_allowed": true,
+                "accessibility_compliance_required": true,
+                "special_or_protected_area_not_allowed": true,
+                "activity_specific_regulation_may_exclude": true
+              },
+              "immediate_start_allowed": true,
+              "prior_inspection_required": false,
+              "validity_years": null,
+              "source_version_id": 7
+            }
+          ],
+          "selected_by_activity_mapping": true,
+          "mapping_status": "confirmed",
+          "mapping_source_version_id": 16,
+          "mapped_procedure_type_code": "DDRR_E",
+          "mapped_variant_codes": [
+            "DDRR_E"
+          ],
+          "detail_schema_status": "available",
+          "detail_warnings": []
+        }
+      ]
+    },
+    "sources": [
+      {
+        "source_version_id": 1,
+        "code": "codigo_urbanistico",
+        "name": "Código Urbanístico",
+        "publisher": "Gobierno de la Ciudad de Buenos Aires",
+        "version": "import-inicial-2024-12-31",
+        "status": "active",
+        "url": "https://data.buenosaires.gob.ar/dataset/codigo-urbanistico",
+        "checksum_sha256": null,
+        "published_at": "2024-12-31",
+        "effective_from": null,
+        "effective_to": null
+      },
+      {
+        "source_version_id": 15,
+        "code": "codigo_urbanistico",
+        "name": "Código Urbanístico",
+        "publisher": "Gobierno de la Ciudad de Buenos Aires",
+        "version": "cuadro_3.3_2024-12-31",
+        "status": "ingested",
+        "url": "https://data.buenosaires.gob.ar/dataset/codigo-urbanistico",
+        "checksum_sha256": "92dad6268f1bf6d72b0fa077fb9e9bf36e0981081dffa4f0d0e7b8c3c6629bdf",
+        "published_at": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      {
+        "source_version_id": 8,
+        "code": "gcba_autorizacion_actividades_pdf",
+        "name": "Autorización de Actividades Económicas (PDF)",
+        "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires",
+        "version": "captura-2026-10-12",
+        "status": "active",
+        "url": "https://static.buenosaires.gob.ar/sites/default/files/2025-04/Autorizaci%C3%B3n%20de%20Actividades%20Econ%C3%B3micas..pdf",
+        "checksum_sha256": null,
+        "published_at": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      {
+        "source_version_id": 7,
+        "code": "gcba_habilitacion_expres",
+        "name": "Habilitación de actividad económica exprés",
+        "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires",
+        "version": "captura-2026-10-12",
+        "status": "active",
+        "url": "https://buenosaires.gob.ar/tramites/habilitacion-de-actividad-economica-expres",
+        "checksum_sha256": null,
+        "published_at": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      {
+        "source_version_id": 2,
+        "code": "parcelas",
+        "name": "Catastro parcelario de CABA",
+        "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires",
+        "version": "import-inicial-2026-7-7",
+        "status": "active",
+        "url": "https://data.buenosaires.gob.ar/dataset/parcelas",
+        "checksum_sha256": null,
+        "published_at": "2026-07-07",
+        "effective_from": null,
+        "effective_to": null
+      },
+      {
+        "source_version_id": 16,
+        "code": "resolucion_96_agc_25_anexo_ii",
+        "name": "Resolución 96/AGC/25 — Anexo II: Usos de Actividad Económica y Tipos de Trámites",
+        "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires — AGC",
+        "version": "2025-03-14",
+        "status": "active",
+        "url": "https://boletinoficial.buenosaires.gob.ar/normativaba/norma/781370",
+        "checksum_sha256": null,
+        "published_at": "2025-03-14",
+        "effective_from": null,
+        "effective_to": null
+      },
+      {
+        "source_version_id": 3,
+        "code": "usig",
+        "name": "Servicios de geocodificación y datos territoriales USIG",
+        "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires",
+        "version": "rest",
+        "status": "active",
+        "url": "https://usig.buenosaires.gob.ar/apis/",
+        "checksum_sha256": null,
+        "published_at": null,
+        "effective_from": null,
+        "effective_to": null
+      }
+    ],
+    "warnings": [
+      "LAND_USE_DATASET_EMPTY_OPTIONAL"
+    ],
+    "status": "resolved",
+    "metadata": {
+      "deterministic": true,
+      "ai_used": false,
+      "source_count": 7,
+      "parcel_geometry_included": true
+    },
+    "trace": {
+      "query_run_id": "8ea3417c-8e36-4336-b43b-5516823da5c8",
+      "persistence_status": "stored",
+      "audit_schema": "structured",
+      "evidence_rows": 9
+    }
+  },
+  "warnings": [],
+  "execution": {
+    "ai_used": true,
+    "models": [
+      "gemini-3.5-flash-lite"
+    ],
+    "fallback": null
+  },
+  "trace": {
+    "query_run_id": "8ea3417c-8e36-4336-b43b-5516823da5c8",
+    "persistence_status": "stored",
+    "latency_ms": 10450
+  }
+}

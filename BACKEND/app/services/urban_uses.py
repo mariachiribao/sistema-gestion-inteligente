@@ -19,6 +19,14 @@ STATUS_RANK = {
 }
 
 
+def _at_most(status: str, ceiling: str) -> str:
+    """El estado menos favorable de los dos: un dato faltante nunca mejora una regla.
+
+    `compatible` + dato faltante → `conditional`; `not_compatible` sigue `not_compatible`.
+    """
+    return min(status, ceiling, key=STATUS_RANK.__getitem__)
+
+
 def evaluate_use_rule(
     rule: dict[str, Any],
     surface_m2: float | None = None,
@@ -60,7 +68,7 @@ def evaluate_use_rule(
     min_surface = rule.get("min_surface_m2")
     if min_surface is not None:
         if surface_m2 is None:
-            status = max(status, "conditional", key=STATUS_RANK.get)
+            status = _at_most(status, "conditional")
             notes.append(f"Debe verificarse una superficie mínima de {float(min_surface):g} m².")
         elif surface_m2 < float(min_surface):
             status = "not_compatible"
@@ -69,7 +77,7 @@ def evaluate_use_rule(
     min_width = rule.get("requires_street_width_min_m")
     if min_width is not None:
         if street_width_m is None:
-            status = max(status, "conditional", key=STATUS_RANK.get)
+            status = _at_most(status, "conditional")
             notes.append(f"Falta verificar ancho de calle ≥ {float(min_width):g} m.")
         elif street_width_m < float(min_width):
             status = "not_compatible"
@@ -82,7 +90,7 @@ def evaluate_use_rule(
     min_frontage = rule.get("requires_frontage_min_m")
     if min_frontage is not None:
         if frontage_m is None:
-            status = max(status, "conditional", key=STATUS_RANK.get)
+            status = _at_most(status, "conditional")
             notes.append(f"Falta verificar frente de parcela ≥ {float(min_frontage):g} m.")
         elif frontage_m < float(min_frontage):
             status = "not_compatible"
@@ -91,7 +99,7 @@ def evaluate_use_rule(
     max_frontage = rule.get("requires_frontage_max_m")
     if max_frontage is not None:
         if frontage_m is None:
-            status = max(status, "conditional", key=STATUS_RANK.get)
+            status = _at_most(status, "conditional")
             notes.append(f"Falta verificar frente de parcela ≤ {float(max_frontage):g} m.")
         elif frontage_m > float(max_frontage):
             status = "not_compatible"

@@ -1,7 +1,7 @@
 # Arquitectura del backend SGI
 
 Cómo funciona el sistema por dentro: flujo, módulos, modelo de datos, fuentes, reglas de dominio e IA.
-Contrato HTTP → [API.md](API.md) · Configuración y despliegue → [OPERACION.md](OPERACION.md) · Seguridad → [SEGURIDAD.md](SEGURIDAD.md).
+Contrato HTTP → [API.md](api/API.md) · Configuración y despliegue → [OPERACION.md](OPERACION.md) · Seguridad → [SEGURIDAD.md](api/SEGURIDAD.md).
 
 ---
 
@@ -33,7 +33,7 @@ consulta (actividad + dirección, o texto libre)
   └─ auditoría → query_runs (+ query_evidence)  →  respuesta con status, warnings, sources, trace
 ```
 
-Estados de la respuesta: `needs_activity`, `needs_activity_confirmation`, `needs_address`, `partial`, `resolved` (detalle en [API.md](API.md#5-estados-del-flujo-de-territory)). `resolved` es orientación informativa, no una autorización legal.
+Estados de la respuesta: `needs_activity`, `needs_activity_confirmation`, `needs_address`, `partial`, `resolved` (detalle en [API.md](api/API.md#5-estados-del-flujo-de-territory)). `resolved` es orientación informativa, no una autorización legal.
 
 El asistente (`POST /api/v1/assistant`, ver [IA.md](IA.md)) trabaja **después** de este flujo: recibe el `query_run_id`, carga el contexto determinista guardado y responde con fragmentos recuperados y citados del corpus normativo.
 
@@ -89,7 +89,7 @@ sources ─< source_versions ─< source_resources ─< documents ─< document_
 
 comunas ─< barrios ─< parcels (smp UNIQUE) ─┬─ urban_parcel_rules (mixturas smallint[], indicadores)
                                             ├─< parcel_special_districts
-                                            ├── parcel_geometries (caché bajo demanda)
+                                            ├── parcel_geometries (polígono 1:1, carga en lote)
                                             └─< land_use_observations (RUS, opcional)
 geocoding_cache (respuesta USIG + resolved_parcel_id)
 
@@ -113,7 +113,7 @@ ai_models                                           (modelos de embeddings/chat 
 | procedures / variants / requisitos / documentos / pasos | 2 / 4 / 19 / 7 / 12 | solo el caso piloto |
 | documents / document_chunks | 8 + 13 / 235 | corpus normativo: 12 fuentes oficiales + guía del equipo (en local; producción tras la promoción) |
 
-Seguridad de la base: RLS habilitado en todas las tablas de `public`, sin políticas y **sin privilegios para `anon`/`authenticated`**. El backend se conecta como `postgres` por el pooler en modo sesión. Detalle en [SEGURIDAD.md](SEGURIDAD.md).
+Seguridad de la base: RLS habilitado en todas las tablas de `public`, sin políticas y **sin privilegios para `anon`/`authenticated`**. El backend se conecta como `postgres` por el pooler en modo sesión. Detalle en [SEGURIDAD.md](api/SEGURIDAD.md).
 
 ## 5. Reglas de dominio
 
@@ -140,11 +140,20 @@ Seguridad de la base: RLS habilitado en todas las tablas de `public`, sin polít
 - Crosswalk único en `app/core/procedure_codes.py`: `DDRR_CP → DDRR_CON_PLANO`, `DDRR_SP → DDRR_SIN_PLANO`, `LICENCIA → LICENCIA`. Un código sin variante real (p. ej. `DDRR_E`) no se inventa.
 - Mapeos condicionales o sin correspondencia conservan sus alternativas y nunca reciben un tipo por defecto. Detalle no cargado → `PROCEDURE_DETAILS_NOT_LOADED`; incompleto → `PROCEDURE_CONTENT_INCOMPLETE`.
 
-### 5.5 Geometría parcelaria (bajo demanda)
+### 5.5 Geometría parcelaria
+
+**Dónde vive el polígono: `parcel_geometries`, una fila por parcela (1:1 con `parcels`).** Se carga una sola vez con `scripts/load_parcel_geometries.py` ([OPERACION §3.3b](OPERACION.md#33b-polígonos-de-parcelas-mapa)). Se eligió esta tabla y no una columna `parcels.geom` por cuatro razones:
+- **Ya está integrada:** la resolución por SMP, `/map/parcel/{smp}`, la búsqueda por punto (`ST_Covers` con índice GiST) y la de la parcela más cercana ya la leen. No hace falta migración ni cambio de código.
+- **Procedencia propia:** `source_version_id`, `checksum_sha256` y `loaded_at` por fila. El contorno puede actualizarse sin tocar `parcels`, que tiene seis tablas con FK hacia ella.
+- **Recarga segura:** un upsert sobre una tabla separada, sin reescribir las 318 mil filas de `parcels` ni engordarla. `parcels` se lee en cada consulta y queda angosta.
+- **Columna en `parcels`:** habría que agregarla, migrar el código y borrar `parcel_geometries`. Además, si existieran las dos, el código consultaría ambas (modo `combined`). La única ventaja sería ahorrar un JOIN por clave primaria, que cuesta 0,1 ms.
+
+Con la tabla completa, `/territory` devuelve `geometry_status=cached` y el polígono si se pide `include_geometry: true`. No hace falta archivo ni `requirements-ingestion.txt` en el runtime. Lo siguiente describe la alternativa bajo demanda (un archivo montado y `PARCEL_GEOMETRY_SOURCE_PATH`), que queda solo como respaldo.
+
 - USIG **no** publica polígonos de parcela. La fuente es el dataset oficial *Parcelas* de BA Data, convertido a GeoPackage indexado por `smp` y montado localmente.
 - Configuración: `PARCEL_GEOMETRY_SOURCE_PATH`, `PARCEL_GEOMETRY_SOURCE_LAYER`, `PARCEL_GEOMETRY_SOURCE_VERSION_ID` (ID de `source_versions` de `sources.code='parcelas'` que corresponde a ese archivo; obligatorio) y `PARCEL_GEOMETRY_CACHE_ON_RESOLVE`. Requiere `requirements-ingestion.txt`.
 - Solo se lee y cachea en `parcel_geometries` el polígono del SMP consultado; nunca se genera un polígono desde un punto. Sin fuente configurada: `geometry_status=source_not_configured` y el mapa usa el marcador.
-- Hoy **no está configurada** en Render (Render Free no tiene disco persistente para el GeoPackage).
+- En Render no hay archivo (Render Free no tiene disco persistente): se usa la carga en lote.
 
 ### 5.6 Fuentes y procedencia
 `sources` (qué) → `source_versions` (qué versión, estado `active|ingested|superseded|invalid`, fechas, checksum) → `source_resources` (URL/archivo, fecha de captura). Una sola versión `active` por fuente. Las respuestas listan en `sources` las versiones usadas por cada bloque.
@@ -170,4 +179,4 @@ Resumen (detalle, operación, riesgos y escalado en **[IA.md](IA.md)**):
 | Umbral de evidencia por similitud coseno, no por RRF | RRF solo ordena; la similitud separa preguntas dentro y fuera del alcance (0,70–0,88 vs. 0,51–0,69). |
 | Embeddings de 1024 dimensiones | Recall@8 de 100 % en la evaluación; no hizo falta pasar a 1536. |
 | Rate limiting en memoria | Una sola instancia en Render Free; con réplicas, pasar a Redis. |
-| Baseline de migraciones desde producción | El historial previo divergía (ver [AUDITORIA_BD.md](AUDITORIA_BD.md)). |
+| Baseline de migraciones desde producción | El historial previo divergía (ver [AUDITORIA_BD.md](sql/AUDITORIA_BD.md)). |

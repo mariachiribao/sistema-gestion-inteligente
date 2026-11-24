@@ -1,0 +1,316 @@
+{
+  "_request": {
+    "conversation_id": null,
+    "message": "quiero abrir una cafeteria en av corrientes 2500",
+    "choice": null
+  },
+  "contract_version": "chat-1.0",
+  "conversation_id": "7f3c2a10-5b1e-4c8a-9d2f-6a1b0c9e8d71",
+  "turn_id": "00000000-0000-4000-8000-000000000002",
+  "request_id": "10000000-0000-4000-8000-000000000002",
+  "generated_at": "2026-11-23T22:02:00.000000+00:00",
+  "state": "collecting",
+  "reply": {
+    "kind": "clarification",
+    "text": "Ya ubiqué el local: Av. Corrientes 2500, en Balvanera (Comuna 3). Antes de evaluar si la cafetería puede funcionar ahí necesito saber una cosa: ¿vas a tener mesas para consumir en el local, o es solo para llevar? Son dos rubros distintos del Código Urbanístico y el trámite cambia: para llevar puede ir por la vía exprés; con mesas, el trámite lleva plano y profesional.",
+    "notices": [],
+    "citations": []
+  },
+  "quick_replies": [
+    {
+      "option_id": "1.5",
+      "label": "Con mesas para consumir en el local"
+    },
+    {
+      "option_id": "1.5.3",
+      "label": "Solo para llevar"
+    }
+  ],
+  "missing": [
+    "activity_choice"
+  ],
+  "case_changed": true,
+  "case": {
+    "contract_version": "1.2",
+    "request_id": "03cc09cc-e7d3-4ac6-898c-ba291196484c",
+    "generated_at": "2026-11-23T23:23:43.075000+00:00",
+    "query": {
+      "text_input": "quiero abrir una cafeteria en av corrientes 2500",
+      "activity_input": null,
+      "activity_code_input": null,
+      "address_input": null,
+      "address_extracted": "av corrientes 2500",
+      "address_extraction_method": "deterministic_pattern",
+      "address_candidate_evidence": null,
+      "input_interpretation": {
+        "status": "disabled",
+        "activity_mentions": [],
+        "address_candidate": null,
+        "parameter_fields_applied": [],
+        "rejected_candidate_count": 0
+      },
+      "address_used": "av corrientes 2500",
+      "parameters": {
+        "surface_m2": null,
+        "street_width_m": null,
+        "frontage_m": null,
+        "include_geometry": true,
+        "extracted_by_ai": []
+      }
+    },
+    "execution": {
+      "mode": "deterministic",
+      "ai_used": false,
+      "ai_stages": {
+        "input_interpreter": {
+          "enabled": false,
+          "status": "disabled",
+          "used": false,
+          "called": false,
+          "candidate_count": 0,
+          "fallback": "deterministic"
+        },
+        "explanation_generator": {
+          "enabled": false,
+          "status": "disabled",
+          "used": false,
+          "called": false
+        }
+      }
+    },
+    "activity": {
+      "status": "ambiguous",
+      "input": "quiero abrir una cafeteria en av corrientes 2500",
+      "candidates": [
+        {
+          "id": 10,
+          "code": "1.5",
+          "name": "Alimentación en general y gastronomía",
+          "category": "Comercial",
+          "mapping_status": "official",
+          "source_version_id": 15,
+          "alias_source_version_id": null,
+          "matched_alias": "Cafetería",
+          "match_kind": "provisional"
+        },
+        {
+          "id": 13,
+          "code": "1.5.3",
+          "name": "Alimentación en general para llevar",
+          "category": "Comercial",
+          "mapping_status": "official",
+          "source_version_id": 15,
+          "alias_source_version_id": null,
+          "matched_alias": "Cafetería",
+          "match_kind": "provisional"
+        }
+      ],
+      "user_confirmed": false
+    },
+    "location": {
+      "address_input": "av corrientes 2500",
+      "address_normalized": "CORRIENTES AV. 2500",
+      "latitude": -34.604792,
+      "longitude": -58.401981,
+      "crs": "EPSG:4326",
+      "smp": "009-028-010B",
+      "street_code": 3174,
+      "height": 2500,
+      "from_cache": true,
+      "usig_map_url": "https://mapa.usig.buenosaires.gob.ar/?lat=-34.6047920&lng=-58.4019810",
+      "source_version_id": 3,
+      "warnings": []
+    },
+    "territory": {
+      "parcel": {
+        "id": 164724,
+        "smp": "009-028-010B",
+        "partida_ma": 206715,
+        "geometry": {
+          "type": "MultiPolygon",
+          "coordinates": [
+            [
+              [
+                [
+                  -58.4020583,
+                  -34.6048669
+                ],
+                [
+                  -58.4020128,
+                  -34.6048256
+                ],
+                [
+                  -58.4019012,
+                  -34.6048221
+                ],
+                [
+                  -58.4018914,
+                  -34.6050049
+                ],
+                [
+                  -58.4020497,
+                  -34.6050109
+                ],
+                [
+                  -58.4020583,
+                  -34.6048669
+                ]
+              ]
+            ]
+          ]
+        },
+        "source_version_id": 2,
+        "geometry_source_version_id": 2,
+        "geometry_status": "cached",
+        "geometry_cached": true,
+        "match_method": "smp_exact",
+        "match_distance_m": null,
+        "confirmation_required": false
+      },
+      "administrative": {
+        "barrio": {
+          "id": 8,
+          "name": "Balvanera"
+        },
+        "comuna": {
+          "id": 3,
+          "name": "Comuna 3"
+        }
+      },
+      "urbanism": {
+        "status": "available",
+        "mixturas": [
+          4
+        ],
+        "special_districts": [],
+        "indicators": {
+          "catalogado": 0,
+          "rh": false,
+          "ensanche": false,
+          "apertura": false,
+          "lep": false,
+          "ci_digital": false,
+          "anac": false
+        },
+        "source_version_id": 1,
+        "rule_id": 12351
+      },
+      "land_use": [],
+      "useful_data": {
+        "barrio": "Balvanera",
+        "comuna": "Comuna 3",
+        "comisaria": "7",
+        "distrito_escolar": "Distrito Escolar   I",
+        "region_sanitaria": "I (Este)",
+        "area_hospitalaria": "HTAL. DR. J.M. RAMOS MEJÍA",
+        "comisaria_vecinal": "3C",
+        "seccion_catastral": "09"
+      },
+      "adjacent_streets": [
+        {
+          "Codigo": "12065",
+          "Nombre": "LARREA"
+        },
+        {
+          "Codigo": "1147",
+          "Nombre": "AZCUENAGA"
+        }
+      ],
+      "resolution_status": "resolved",
+      "candidate_parcels": []
+    },
+    "compatibility": null,
+    "procedure_type_mapping": null,
+    "procedures": {
+      "status": "not_loaded",
+      "items": []
+    },
+    "sources": [
+      {
+        "source_version_id": 1,
+        "code": "codigo_urbanistico",
+        "name": "Código Urbanístico",
+        "publisher": "Gobierno de la Ciudad de Buenos Aires",
+        "version": "import-inicial-2024-12-31",
+        "status": "active",
+        "url": "https://data.buenosaires.gob.ar/dataset/codigo-urbanistico",
+        "checksum_sha256": null,
+        "published_at": "2024-12-31",
+        "effective_from": null,
+        "effective_to": null
+      },
+      {
+        "source_version_id": 15,
+        "code": "codigo_urbanistico",
+        "name": "Código Urbanístico",
+        "publisher": "Gobierno de la Ciudad de Buenos Aires",
+        "version": "cuadro_3.3_2024-12-31",
+        "status": "ingested",
+        "url": "https://data.buenosaires.gob.ar/dataset/codigo-urbanistico",
+        "checksum_sha256": "92dad6268f1bf6d72b0fa077fb9e9bf36e0981081dffa4f0d0e7b8c3c6629bdf",
+        "published_at": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      {
+        "source_version_id": 2,
+        "code": "parcelas",
+        "name": "Catastro parcelario de CABA",
+        "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires",
+        "version": "import-inicial-2026-7-7",
+        "status": "active",
+        "url": "https://data.buenosaires.gob.ar/dataset/parcelas",
+        "checksum_sha256": null,
+        "published_at": "2026-07-07",
+        "effective_from": null,
+        "effective_to": null
+      },
+      {
+        "source_version_id": 3,
+        "code": "usig",
+        "name": "Servicios de geocodificación y datos territoriales USIG",
+        "publisher": "Gobierno de la Ciudad Autónoma de Buenos Aires",
+        "version": "rest",
+        "status": "active",
+        "url": "https://usig.buenosaires.gob.ar/apis/",
+        "checksum_sha256": null,
+        "published_at": null,
+        "effective_from": null,
+        "effective_to": null
+      }
+    ],
+    "warnings": [
+      "ACTIVITY_CONFIRMATION_REQUIRED",
+      "LAND_USE_DATASET_EMPTY_OPTIONAL"
+    ],
+    "status": "needs_activity_confirmation",
+    "next_action": "La ubicación y el contexto territorial ya están recuperados; elegir un rubro candidato para evaluar compatibilidad y trámites.",
+    "metadata": {
+      "deterministic": true,
+      "ai_used": false,
+      "source_count": 4,
+      "parcel_geometry_included": true
+    },
+    "trace": {
+      "query_run_id": "cb633b97-eccd-49ac-8c43-927c352b3e77",
+      "persistence_status": "stored",
+      "audit_schema": "structured",
+      "evidence_rows": 5
+    }
+  },
+  "warnings": [
+    "ACTIVITY_CONFIRMATION_REQUIRED"
+  ],
+  "execution": {
+    "ai_used": true,
+    "models": [
+      "gemini-3.5-flash-lite"
+    ],
+    "fallback": null
+  },
+  "trace": {
+    "query_run_id": "cb633b97-eccd-49ac-8c43-927c352b3e77",
+    "persistence_status": "stored",
+    "latency_ms": 8930
+  }
+}

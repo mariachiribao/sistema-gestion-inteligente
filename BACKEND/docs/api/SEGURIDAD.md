@@ -1,7 +1,7 @@
 # Seguridad y privacidad
 
 Controles implementados, uso de IA con el plan gratuito de Gemini y checklist antes de abrir el servicio al público.
-Variables mencionadas → [OPERACION.md §2](OPERACION.md#2-configuración-variables-de-entorno).
+Variables mencionadas → [OPERACION.md §2](../OPERACION.md#2-configuración-variables-de-entorno).
 
 ---
 
@@ -17,6 +17,7 @@ El backend corre en **staging** (Render Free) para el equipo y las demos. **No h
 - Headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`.
 - CORS con orígenes explícitos (`CORS_ORIGINS`), sin credenciales; `TrustedHostMiddleware` con `ALLOWED_HOSTS`.
 - **Rate limiting** en memoria por IP y grupo de rutas (`RATE_LIMIT_*`) con `429` + `Retry-After`. La IP sale de la conexión o, detrás de proxies confiables, de `X-Forwarded-For` contando `TRUSTED_PROXY_HOPS` desde la derecha: las entradas que controla el cliente se ignoran. Alcance: un proceso (con réplicas, pasar a Redis).
+- **Usuarios detrás del frontend:** las llamadas de los *server actions* llegan desde la IP de Cloudflare. Con `FRONTEND_PROXY_SECRET` (secreto compartido, ≥ 32 caracteres), el servidor del frontend envía `X-SGI-Proxy-Token` y la IP real en `X-SGI-Client-IP`, y el límite se aplica por usuario. El token se compara en tiempo constante, la IP se valida, y sin el secreto correcto el encabezado se ignora. Rotar el secreto = cambiarlo en Render y en Cloudflare a la vez.
 - Swagger/ReDoc deshabilitados por defecto (`DOCS_ENABLED=false`); `/ready` no expone el esquema en producción; `/queries` retirado (410).
 - Semáforos y timeouts para USIG y la IA; reintentos limitados solo ante errores transitorios.
 
@@ -24,7 +25,7 @@ El backend corre en **staging** (Render Free) para el equipo y las demos. **No h
 - RLS habilitado en las 27 tablas de `public`, sin políticas: `anon` y `authenticated` no ven filas.
 - `anon`/`authenticated` **sin ningún privilegio** sobre tablas, secuencias y funciones de `public`, ni en los objetos futuros creados por `postgres` (migración `20261118100000_security_hardening`). `TRUNCATE`, que RLS no cubre, también quedó revocado.
 - El backend se conecta como `postgres` por el pooler en modo sesión; la API REST de Supabase (PostgREST) no se usa.
-- Cambios de esquema solo por migraciones versionadas, con dry-run y respaldo (ver [OPERACION.md §4](OPERACION.md#4-base-de-datos-y-migraciones)).
+- Cambios de esquema solo por migraciones versionadas, con dry-run y respaldo (ver [OPERACION.md §4](../OPERACION.md#4-base-de-datos-y-migraciones)).
 - **Pendiente manual:** quitar `public` de *API → Exposed schemas* en el panel de Supabase (capa adicional).
 
 **Secretos**
@@ -64,6 +65,7 @@ Otras medidas:
 - [ ] `check_db.py` en verde y smoke `PASS` con `trace.persistence_status=stored` contra la base del entorno.
 - [ ] `ALLOWED_HOSTS` con el hostname real; `CORS_ORIGINS` solo con los orígenes del equipo; `DOCS_ENABLED=false`.
 - [ ] `TRUSTED_PROXY_HOPS=1` verificado en Render (el 429 afecta solo a la IP que excede el límite).
+- [ ] `FRONTEND_PROXY_SECRET` cargado en Render y en Cloudflare, y el frontend enviando `X-SGI-Client-IP` (si no, todos los usuarios comparten el límite).
 - [ ] `RAG_ENABLED=true` solo con el corpus ingerido y todos los fragmentos embebidos; límites de Gemini revisados en AI Studio y `check_ai.py` en `PASS`.
 - [ ] Sin `.env`, claves ni URLs con contraseña en Git, logs, documentación o bundle del frontend (incluye la rotación de los tokens filtrados del frontend).
 - [ ] La UI no presenta un rubro provisional como definitivo ni la compatibilidad como aprobación legal; fuentes, versiones y advertencias visibles.

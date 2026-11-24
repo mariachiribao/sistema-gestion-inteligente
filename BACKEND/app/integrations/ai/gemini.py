@@ -49,6 +49,10 @@ _BACKOFF_BASE_SECONDS = 1.0
 _BACKOFF_MAX_SECONDS = 8.0
 # Tope de espera ante un 429 por ritmo (el plan gratuito sugiere ~20-60 s por minuto excedido).
 _QUOTA_WAIT_MAX_SECONDS = 65.0
+# Pausa de un modelo de chat/JSON después de un 429: las llamadas siguientes fallan al instante
+# (y pasan al modelo de respaldo) en vez de volver a gastar un pedido contra una cuota agotada.
+_QUOTA_COOLDOWN_DEFAULT_SECONDS = 60.0
+_QUOTA_COOLDOWN_MAX_SECONDS = 600.0
 _RETRY_DELAY = re.compile(r"retryDelay['\"]?\s*:\s*['\"]?(\d+(?:\.\d+)?)s|retry in (\d+(?:\.\d+)?)s", re.IGNORECASE)
 
 
@@ -123,6 +127,7 @@ class GeminiProvider:
             dict.fromkeys(m.strip() for m in chat_fallback_models if m and m.strip() and m.strip() != chat_model)
         )
         self.chat_timeout_seconds = chat_timeout_seconds or timeout_seconds
+        self._cooldown_until: dict[str, float] = {}
         self.model = embedding_model  # EmbeddingProvider.model
         self.dimension = embedding_dimension
         self.chat_thinking_level = chat_thinking_level
@@ -155,6 +160,12 @@ class GeminiProvider:
     ):
         """Ejecuta `factory()` con semáforo, timeout por intento, deadline total y backoff."""
         max_retries = self.max_retries if max_retries is None else max_retries
+        # Embeddings esperan la cuota por minuto (retry_on_quota); chat y JSON no esperan.
+        uses_cooldown = not retry_on_quota
+        paused_for = self._cooldown_until.get(model, 0.0) - time.monotonic()
+        if uses_cooldown and paused_for > 0:
+            logger.warning("gemini_call op=%s model=%s status=cooldown remaining_s=%.0f", operation, model, paused_for)
+            raise AIQuotaError(f"{model} en pausa por cuota", retry_after_seconds=paused_for)
         deadline = time.monotonic() + timeout * (max_retries + 1)
         attempt = 0
         while True:
@@ -176,6 +187,9 @@ class GeminiProvider:
                     (time.monotonic() - started) * 1000,
                 )
                 quota_wait = retry_on_quota and isinstance(error, AIQuotaError)
+                if uses_cooldown and isinstance(error, AIQuotaError):
+                    pause = getattr(error, "retry_after_seconds", None) or _QUOTA_COOLDOWN_DEFAULT_SECONDS
+                    self._cooldown_until[model] = time.monotonic() + min(pause, _QUOTA_COOLDOWN_MAX_SECONDS)
                 # 408/504 son el timeout del lado del servidor: mismo trato que un timeout local.
                 timed_out = error.retryable and error.status_code in (None, 408, 504)
                 if timed_out and not retry_on_timeout:
@@ -299,6 +313,7 @@ class GeminiProvider:
         schema: type[ModelT],
         model: str | None = None,
         timeout_seconds: float | None = None,
+        max_retries: int | None = None,
     ) -> ModelT:
         model = model or self.extract_model
         config = types.GenerateContentConfig(
@@ -312,6 +327,9 @@ class GeminiProvider:
             "generate_json", model, self._chat_semaphore,
             lambda: self._client.aio.models.generate_content(model=model, contents=user, config=config),
             timeout_seconds or self.timeout_seconds,
+            max_retries=max_retries,
+            # Sin reintentos pedidos (chat con modelo de respaldo): un timeout pasa al siguiente modelo.
+            retry_on_timeout=max_retries != 0,
         )
         text, _ = self._text_or_raise(response)
         try:

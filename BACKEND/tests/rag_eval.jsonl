@@ -36,3 +36,6 @@
 {"id": "o05", "category": "out_of_scope", "question": "¿Quién ganó el último mundial de fútbol?"}
 {"id": "o06", "category": "out_of_scope", "question": "¿Cómo registro la marca de mi cafetería en el INPI?"}
 {"id": "o07", "category": "out_of_scope", "question": "Escribime un poema sobre el tango."}
+{"id": "g01", "category": "in_scope", "question": "¿Qué tengo que hacer?", "expected": [["F-05", ""], ["F-12", ""], ["GUIA", ""]]}
+{"id": "g02", "category": "in_scope", "question": "¿Por dónde empiezo?", "expected": [["F-05", ""], ["F-12", ""], ["GUIA", ""]]}
+{"id": "o08", "category": "out_of_scope", "question": "Hola"}

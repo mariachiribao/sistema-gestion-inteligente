@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from app.core.smp import normalize_smp
+
 
 class ParcelGeometrySourceError(RuntimeError):
     """La fuente geométrica está configurada pero no se puede consultar con seguridad."""
@@ -33,12 +35,11 @@ class ParcelGeometryFeature:
 
 
 def canonical_smp(value: str) -> str:
-    text = re.sub(r"\s*[-–—]\s*", "-", value.strip()).upper()
-    text = re.sub(r"\s+", "", text)
-    if not re.fullmatch(r"\d{1,3}-[A-Z0-9]+-[A-Z0-9]+", text):
+    """Igual que app.core.smp.normalize_smp (un solo parser), pero falla en vez de devolver None."""
+    normalized = normalize_smp(value)
+    if normalized is None:
         raise ValueError(f"SMP inválido: {value!r}")
-    section, block, parcel = text.split("-")
-    return f"{section.zfill(3)}-{block}-{parcel}"
+    return normalized
 
 
 def _norm_col(value: str) -> str:

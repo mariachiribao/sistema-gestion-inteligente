@@ -49,9 +49,15 @@ services:
       # Corpus ingerido y embebido en producción el 18/11/2026 (ver docs/IA.md §6).
       - key: RAG_ENABLED
         value: "true"
-      # Tope diario de respuestas del LLM (la cuota del plan gratuito es del proyecto).
+      # Tope diario de llamadas al modelo principal, asistente + chat (la cuota del plan gratuito es del proyecto).
       - key: ASSISTANT_DAILY_LLM_LIMIT
         value: "200"
+      - key: GEMINI_BACKUP_MODEL
+        value: gemini-3.1-flash-lite
+      - key: AI_BACKUP_DAILY_LIMIT
+        value: "100"
+      - key: CHAT_ENABLED
+        value: "true"
       - key: DATABASE_URL
         sync: false
       - key: DB_MIN_SIZE
@@ -82,5 +88,11 @@ services:
         value: "30"
       - key: RATE_LIMIT_ASSISTANT_PER_MINUTE
         value: "10"
+      - key: RATE_LIMIT_CHAT_PER_MINUTE
+        value: "20"
       - key: TRUSTED_PROXY_HOPS
         value: "1"
+      # Secreto compartido con el frontend (mismo valor en Cloudflare). Se carga en el
+      # Dashboard. Sin él, todos los usuarios del frontend comparten el límite por IP.
+      - key: FRONTEND_PROXY_SECRET
+        sync: false
