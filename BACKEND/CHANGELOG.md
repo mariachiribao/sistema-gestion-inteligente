@@ -2,7 +2,7 @@
 
 Formato: una sección por versión, de la más reciente a la más antigua. Estado actual y pendientes → [docs/ESTADO.md](docs/ESTADO.md).
 
-## 0.5.0 — en desarrollo
+## 0.5.0 — 23/11/2026
 
 **Chat conversacional (`POST /api/v1/chat`, `GET /api/v1/chat/{id}`)** — contrato en [docs/api/CHAT.md](docs/api/CHAT.md).
 - Un solo endpoint para toda la conversación: la IA conduce (decide qué preguntar y cómo) a partir de un estado calculado de forma determinista (`app/services/chat_state.py`): datos validados, faltantes (`address`, `activity`, `activity_choice`, `surface_m2`) y opciones válidas con la vía de trámite de cada una.
@@ -12,8 +12,19 @@ Formato: una sección por versión, de la más reciente a la más antigua. Estad
 - Sin IA (proveedor caído, cuota o tope diario) responde un mensaje genérico con lo que falta y la conversación sigue (`execution.fallback = "deterministic"`).
 - `ASSISTANT_DAILY_LLM_LIMIT` cuenta también las llamadas del chat. Nuevas variables: `CHAT_ENABLED`, `RATE_LIMIT_CHAT_PER_MINUTE` (20).
 - Migración `20261123100000_chat_conversations`: `conversations`, `conversation_turns` (con RLS, sin acceso para anon/authenticated) y `query_runs.conversation_id`.
-- `/territory` y `/assistant` no cambian.
-- Tests: `tests/test_chat.py` (14, con el catálogo real de alias de cafetería y casos reales de `/territory`), `tests/test_chat_api.py` (6) y una conversación completa en `tests/test_integration_local.py`.
+- `/territory` y `/assistant` no cambian de contrato.
+
+**IA de respaldo y topes por modelo**
+- `GEMINI_BACKUP_MODEL` (`gemini-3.1-flash-lite`, otra cuota): responde si el principal falla o llega a su tope diario, en el chat y en el asistente. Tope propio: `AI_BACKUP_DAILY_LIMIT` (100). `ASSISTANT_DAILY_LLM_LIMIT` pasa a contar solo el modelo principal. Con ambos agotados, el chat sigue con el respaldo sin IA y el asistente responde `unavailable`.
+- Pausa por cuota: después de un 429, ese modelo falla al instante durante la espera que indica Gemini (60 s por defecto) y las llamadas pasan al respaldo sin gastar otro pedido.
+- Las llamadas JSON del chat fallan rápido (15 s, sin reintentos en el principal) para pasar al respaldo; antes heredaban 30 s × 3 intentos (un turno llegó a 49 s con errores 503 de Gemini).
+
+**Evaluación con Gemini real** (`scripts/eval_chat.py`, `tests/chat_eval.jsonl`, 11 conversaciones / 20 turnos, sin base de datos): **20/20**, latencia p50 2,4 s. Cubre repregunta del rubro, respuesta libre ("se lo lleva caminando"), falta de dirección y de superficie, > 200 m² (la vía exprés no aplica), "¿y si pongo mesas?", pregunta antes de elegir (no inventa costos), fuera de alcance e inyección de instrucciones. Hallazgos corregidos:
+  - "En Av. Corrientes 2500, para llevar" no resolvía el rubro (el alias se prueba ahora con cada fragmento del mensaje y la IA se consulta si queda una elección pendiente).
+  - "¿Y si pongo mesas?" no funcionaba si la persona había llegado directo a 1.5.3: se guardan las alternativas del alias general.
+  - Tras reevaluar, la IA preguntaba "¿querés que actualicemos?": ahora recibe qué cambió y cuenta el resultado nuevo.
+- Integración contra Supabase local: 8/8, incluida la conversación completa de la cafetería con el flujo real.
+- Tests: `tests/test_chat.py` (19, con el catálogo real de alias de cafetería y casos reales de `/territory`), `tests/test_chat_api.py` (6) y una conversación completa en `tests/test_integration_local.py`.
 
 ## 0.4.1 — 18/11/2026
 

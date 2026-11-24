@@ -1,6 +1,6 @@
 # Chat conversacional — `POST /api/v1/chat` (borrador `chat-1.0`)
 
-**Estado:** implementado en la rama `backend` (0.5.0, en desarrollo); todavía no está en producción. El contrato puede ajustarse con lo que pida frontend.
+**Estado:** implementado en 0.5.0. El contrato puede ajustarse con lo que pida frontend.
 Ejemplos: [`ejemplo-chat-1-falta-direccion.json`](ejemplo-chat-1-falta-direccion.json) … [`ejemplo-chat-5-fuera-de-alcance.json`](ejemplo-chat-5-fuera-de-alcance.json). Cada archivo trae el request en `_request` (campo solo del ejemplo, no viene en la respuesta real). El `case` de los ejemplos 2 y 3 es una respuesta real de `/territory` en producción (23/11/2026).
 
 ---
@@ -43,7 +43,7 @@ El historial lo guarda el servidor: no se envía. Para empezar de cero, `convers
     "notices": [],                     // avisos fijos del backend: mostrarlos destacados, antes del texto
     "citations": []                    // mismas citas que /assistant: [n] y [caso]
   },
-  "quick_replies": [                   // botones; puede venir vacío. Al tocar uno → choice.option_id
+  "quick_replies": [                   // OPCIONAL para el frontend: botones; la persona también puede escribir
     { "option_id": "1.5",   "label": "Con mesas para consumir en el local" },
     { "option_id": "1.5.3", "label": "Solo para llevar" }
   ],
@@ -60,6 +60,8 @@ El historial lo guarda el servidor: no se envía. Para empezar de cero, `convers
 - **`case`**: solo viene cuando `case_changed` es `true`; si no, es `null` y el panel sigue mostrando el último. Tiene **exactamente el formato de `/territory`** ([API.md §3](API.md#3-post-apiv1territory)): mapa, parcela, compatibilidad y trámite se dibujan con los mismos componentes de hoy. Puede llegar con el caso todavía incompleto (ubicación resuelta pero rubro sin elegir, ejemplo 2): ya se puede dibujar el mapa.
 - **`missing`**: `address`, `activity`, `activity_choice` (rubro ambiguo), `surface_m2` (solo cuando la superficie decide la vía de trámite).
 - **`notices`**: textos fijos que no dependen de la IA (`CASE_ACTIVITY_NOT_CHOSEN`, `CASE_PROCEDURE_NOT_APPLICABLE`). Mostrarlos siempre.
+- **Botones (`quick_replies`) opcionales.** No hace falta implementarlos: si la persona responde escribiendo ("para llevar", "tenemos mesas", "la gente se lo lleva"), el backend lo interpreta con los alias del catálogo o con la IA, y valida que la elección sea una de las opciones vigentes.
+- **IA de respaldo.** Si el modelo principal de Gemini falla o llega a su tope diario, responde otro modelo (`GEMINI_BACKUP_MODEL`, con tope propio) y `warnings` incluye `AI_BACKUP_MODEL_USED`. No cambia nada para el frontend.
 - **`execution.fallback`**: `"deterministic"` si la IA no estuvo disponible y el mensaje es genérico (lista lo que falta con los nombres oficiales). La conversación sigue funcionando igual.
 
 ## 4. `reply.kind`

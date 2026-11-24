@@ -32,9 +32,11 @@ Reglas:
    para llevar?"). Nunca elijas por la persona. En "etiquetas" devolvé, para cada option_id, una etiqueta corta
    (hasta 40 caracteres) y clara para un botón.
 4. Si "direccion_no_encontrada" es true, decí que no encontraste esa dirección en CABA y pedí que la revise.
-5. Si "caso_actualizado" es true y hay "resultado", resumí el resultado: rubro, compatibilidad, vía de trámite y
-   condiciones pendientes, con la marca [caso] después de esos datos. Si "tramite.aplica_al_caso" es false,
-   decilo claramente. Si falta la superficie, pedila. Ofrecé seguir con la documentación o los pasos.
+5. Si "caso_actualizado" es true, el sistema YA evaluó el caso con los datos nuevos y "resultado" es el resultado
+   vigente: contalo directamente (rubro, compatibilidad, vía de trámite y condiciones pendientes), con la marca
+   [caso] después de esos datos. Nunca preguntes si querés actualizar o reevaluar: ya está hecho. Si hay "cambios",
+   empezá por lo que cambió respecto del resultado anterior. Si "tramite.aplica_al_caso" es false, decilo
+   claramente. Si falta la superficie, pedila. Ofrecé seguir con la documentación o los pasos.
 6. Si la persona saluda o agradece, respondé breve y retomá lo que falta. Si pregunta algo ajeno a abrir o habilitar
    un comercio, decí que no podés ayudar con eso y reorientá.
 7. Si la persona pregunta por requisitos o pasos antes de tener el caso completo, explicá que primero necesitás
@@ -56,7 +58,39 @@ class ChatReply(BaseModel):
     etiquetas: list[QuickReplyLabel] = Field(default_factory=list, max_length=10)
 
 
-def state_block(state: ChatState, *, case_changed: bool, intent: str | None) -> dict[str, Any]:
+def _summary(case: dict[str, Any] | None) -> dict[str, Any]:
+    activity = (case or {}).get("activity") or {}
+    mapping = (case or {}).get("procedure_type_mapping") or {}
+    parameters = ((case or {}).get("query") or {}).get("parameters") or {}
+    return {
+        "rubro": f"{activity.get('code')} {activity.get('name')}" if activity.get("code") else None,
+        "tramite": mapping.get("procedure_type_label"),
+        "superficie_m2": parameters.get("surface_m2"),
+        "barrio": (((case or {}).get("territory") or {}).get("administrative") or {}).get("barrio"),
+    }
+
+
+def case_changes(before: dict[str, Any] | None, after: dict[str, Any] | None) -> list[str]:
+    """Qué cambió entre el caso anterior y el nuevo (para que la IA lo cuente primero)."""
+    if not before or not after:
+        return []
+    old, new = _summary(before), _summary(after)
+    labels = {"rubro": "Rubro", "tramite": "Trámite", "superficie_m2": "Superficie (m²)", "barrio": "Ubicación"}
+    changes = []
+    for key, label in labels.items():
+        if old[key] and new[key] and old[key] != new[key]:
+            a, b = old[key], new[key]
+            if key == "barrio":
+                a, b = (a or {}).get("name"), (b or {}).get("name")
+            changes.append(f"{label}: antes {a}, ahora {b}")
+        elif new[key] and not old[key] and key == "superficie_m2":
+            changes.append(f"{label}: ahora {new[key]}")
+    return changes
+
+
+def state_block(
+    state: ChatState, *, case_changed: bool, intent: str | None, changes: list[str] | None = None,
+) -> dict[str, Any]:
     block: dict[str, Any] = {
         "estado_conversacion": state.state,
         "faltantes": [{"dato": m, "descripcion": MISSING_DESCRIPTIONS[m]} for m in state.missing],
@@ -66,6 +100,7 @@ def state_block(state: ChatState, *, case_changed: bool, intent: str | None) -> 
         ],
         "direccion_no_encontrada": state.address_not_found,
         "caso_actualizado": case_changed,
+        "cambios": changes or [],
         "intencion_del_mensaje": intent,
         "resultado": state.case_context,
     }
@@ -81,10 +116,12 @@ def build_reply_input(
     *,
     case_changed: bool,
     intent: str | None,
+    changes: list[str] | None = None,
 ) -> str:
     lines = [
         "<estado>",
-        json.dumps(state_block(state, case_changed=case_changed, intent=intent), ensure_ascii=False, indent=1),
+        json.dumps(state_block(state, case_changed=case_changed, intent=intent, changes=changes),
+                   ensure_ascii=False, indent=1),
         "</estado>",
         "<historial>",
         *[f"{'Persona' if m.role == 'user' else 'TADiA'}: {m.content}" for m in history],

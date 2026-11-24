@@ -188,7 +188,10 @@ class InputInterpreterService:
 
         return self._validate(raw, clean_text)
 
-    async def interpret_turn(self, text: str, options: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    async def interpret_turn(
+        self, text: str, options: list[dict[str, Any]] | None = None, *, model: str | None = None,
+        timeout_seconds: float | None = None, max_retries: int | None = None,
+    ) -> dict[str, Any]:
         """Extrae los datos de un mensaje del chat. Todo queda validado contra el texto literal.
 
         `options`: [{option_id, name, procedure}] que el sistema le está pidiendo elegir a la persona.
@@ -207,7 +210,8 @@ class InputInterpreterService:
         user = f"<opciones>\n{listed}\n</opciones>\n<mensaje>\n{clean_text}\n</mensaje>"
         try:
             raw = await self.llm.generate_json(
-                system=_TURN_SYSTEM_PROMPT, user=user, schema=ChatTurnCandidates, model=self.model,
+                system=_TURN_SYSTEM_PROMPT, user=user, schema=ChatTurnCandidates, model=model or self.model,
+                timeout_seconds=timeout_seconds, max_retries=max_retries,
             )
         except AIOutputError as exc:
             raise InputInterpreterError("La salida del intérprete no cumplió el contrato JSON.") from exc

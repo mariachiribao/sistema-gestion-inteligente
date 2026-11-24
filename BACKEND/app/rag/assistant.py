@@ -35,7 +35,9 @@ from app.rag.prompting import (
 )
 from app.repositories.ai_model import AIModelRepository
 from app.repositories.assistant import AssistantRepository
+from app.repositories.conversations import ConversationRepository
 from app.repositories.rag import RagRepository, RetrievedChunk
+from app.services.llm_budget import LLMBudget
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +82,7 @@ class AssistantService:
         rag: RagRepository | None = None,
         runs: AssistantRepository | None = None,
         models: AIModelRepository | None = None,
+        budget: LLMBudget | None = None,
     ) -> None:
         self.settings = settings
         self.llm = llm
@@ -87,6 +90,7 @@ class AssistantService:
         self.rag = rag or RagRepository()
         self.runs = runs or AssistantRepository()
         self.models = models or AIModelRepository()
+        self.budget = budget or LLMBudget(settings, conversations=ConversationRepository(), assistant_runs=self.runs)
 
     async def answer(
         self,
@@ -172,23 +176,30 @@ class AssistantService:
         relevant = [c for c in chunks if c.similarity is None or c.similarity >= self.settings.rag_min_similarity * 0.9]
         relevant = relevant[:fragments_sent(relevant, self.settings.rag_max_context_chars)]
 
-        # 3. Presupuesto diario de respuestas del LLM (la cuota del plan gratuito es del proyecto:
-        #    se protege a todos los usuarios de que unos pocos la agoten).
-        limit = self.settings.assistant_daily_llm_limit
-        if limit and await self.runs.count_llm_answers_today() >= limit:
+        # 3. Topes diarios por modelo (la cuota del plan gratuito es por modelo y del proyecto: se
+        #    protege a todos los usuarios de que unos pocos la agoten). Principal → respaldo.
+        allowed = await self.budget.allowed_models(self.settings.gemini_chat_model)
+        if not allowed:
             return (AssistantResult("unavailable", BUDGET_MESSAGE, warnings=["ASSISTANT_DAILY_LIMIT_REACHED"],
                                     retrieved=relevant, candidates=chunks, top_similarity=top_similarity),
                     None, embedding_model_id, None)
 
-        # 4. Generación
+        # 4. Generación: si un modelo falla por cuota, caída o timeout, se prueba el siguiente.
         messages = build_messages(question, history, case, relevant, self.settings.rag_max_context_chars)
-        try:
-            reply = await self.llm.generate_text(system=SYSTEM_PROMPT, messages=messages)
-        except AIQuotaError as error:
-            return (AssistantResult("unavailable", QUOTA_MESSAGE, warnings=["AI_QUOTA_EXHAUSTED"],
-                                    retry_after_seconds=error.retry_after_seconds, retrieved=relevant,
-                                    top_similarity=top_similarity), None, embedding_model_id, None)
-        except AIProviderError:
+        reply = None
+        last_error: AIProviderError | None = None
+        for model in allowed:
+            try:
+                reply = await self.llm.generate_text(system=SYSTEM_PROMPT, messages=messages, model=model)
+                break
+            except AIProviderError as error:
+                last_error = error
+                logger.warning("assistant_model_failed model=%s error=%s", model, type(error).__name__)
+        if reply is None:
+            if isinstance(last_error, AIQuotaError):
+                return (AssistantResult("unavailable", QUOTA_MESSAGE, warnings=["AI_QUOTA_EXHAUSTED"],
+                                        retry_after_seconds=last_error.retry_after_seconds, retrieved=relevant,
+                                        top_similarity=top_similarity), None, embedding_model_id, None)
             return (AssistantResult("unavailable", UNAVAILABLE_MESSAGE, warnings=["AI_PROVIDER_UNAVAILABLE"],
                                     retrieved=relevant, top_similarity=top_similarity), None, embedding_model_id, None)
         chat_model_id = await self.models.ensure(getattr(self.llm, "provider_name", "unknown"), reply.model, "chat")
@@ -199,6 +210,8 @@ class AssistantService:
                  "model_latency_ms": reply.latency_ms,
                  "attempts": [asdict(a) for a in reply.attempts]}
         warnings = ["ASSISTANT_INVALID_CITATIONS_REMOVED"] if check.invalid_markers else []
+        if self.budget.backup_model and reply.model == self.budget.backup_model:
+            warnings.append("AI_BACKUP_MODEL_USED")
         if check.has_valid_citations and check.has_content:
             official = await self.rag.sources_by_display_code(
                 {code for n in check.cited_fragments for code in relevant[n - 1].metadata.get("cited_sources", [])}

@@ -7,6 +7,8 @@ Historial de versiones → [`../CHANGELOG.md`](../CHANGELOG.md).
 
 ## 1. Resumen
 
+> **0.5.0 (23/11/2026): chat conversacional** (`POST /api/v1/chat`, [CHAT.md](api/CHAT.md)). La IA conduce la conversación sobre un estado determinista; el resultado del caso sigue siendo el de `/territory` y las preguntas van al asistente con citas. Cubre el requisito TECBA "consulta en lenguaje natural… con confirmación si es ambiguo" dentro de una sola conversación. Evaluación con Gemini real 20/20 turnos; integración local 8/8. IA de respaldo `gemini-3.1-flash-lite` con tope propio. Detalle en el [CHANGELOG](../CHANGELOG.md).
+
 - **Funciona en producción** (`sgi-backend-8lhj.onrender.com`, 0.4.0, verificado el 18/11/2026):
   - el flujo determinista completo (`POST /territory`);
   - el **asistente con RAG** (`POST /assistant`): responde solo con fuentes citadas y validadas, rechaza lo que está fuera de alcance y audita cada pregunta;

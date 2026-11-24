@@ -55,17 +55,23 @@ class AssistantRepository:
             )
             return [(row[0], row[1]) for row in await cur.fetchall()]
 
-    async def count_llm_answers_today(self) -> int:
-        """Respuestas generadas por el LLM desde la medianoche del Pacífico (reinicio de cuota de Gemini)."""
+    async def count_llm_answers_today(self, model: str | None = None) -> int:
+        """Respuestas generadas por el LLM desde la medianoche del Pacífico (reinicio de cuota de Gemini).
+
+        Con `model`, solo las de ese modelo (la cuota del plan gratuito es por modelo).
+        """
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 """
-                SELECT count(*) FROM public.query_runs
-                WHERE execution_mode = 'ai_assisted'
-                  AND chat_model_id IS NOT NULL
-                  AND started_at >= (date_trunc('day', now() AT TIME ZONE 'America/Los_Angeles')
-                                     AT TIME ZONE 'America/Los_Angeles')
-                """
+                SELECT count(*) FROM public.query_runs q
+                LEFT JOIN public.ai_models am ON am.id = q.chat_model_id
+                WHERE q.execution_mode = 'ai_assisted'
+                  AND q.chat_model_id IS NOT NULL
+                  AND (%(model)s::text IS NULL OR am.model_name = %(model)s::text)
+                  AND q.started_at >= (date_trunc('day', now() AT TIME ZONE 'America/Los_Angeles')
+                                       AT TIME ZONE 'America/Los_Angeles')
+                """,
+                {"model": model},
             )
             return (await cur.fetchone())[0]
 

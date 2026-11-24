@@ -198,6 +198,30 @@ class ActivityRepository:
         return {"status": "ambiguous", "activity": None, "candidates": [self._public(item) for item in matches]}
 
 
+    async def ambiguity_group(self, code: str) -> dict[str, Any] | None:
+        """Rubros que comparten con `code` un alias ambiguo (p. ej. "cafetería" → 1.5 y 1.5.3).
+
+        Sirve para ofrecer las alternativas ("¿y si tuviera mesas?") aunque la persona haya
+        llegado al rubro con una frase que no era ambigua ("cafetería para llevar").
+        Devuelve {"alias", "candidates"} o None si el rubro no comparte ningún alias.
+        """
+        catalog = await self._catalog()
+        by_alias: dict[str, list[dict[str, Any]]] = {}
+        for item in catalog:
+            if item["normalized_match"]:
+                by_alias.setdefault(item["normalized_match"], []).append(item)
+        groups = []
+        for items in by_alias.values():
+            distinct = self._dedupe_by_activity(items)
+            if len(distinct) > 1 and any(item["code"] == code for item in distinct):
+                groups.append(distinct)
+        if not groups:
+            return None
+        # El alias más corto es el más general ("cafetería" antes que "café para llevar").
+        group = min(groups, key=lambda g: len(g[0]["normalized_match"]))
+        group.sort(key=lambda item: item["code"])
+        return {"alias": group[0]["matched_alias"], "candidates": [self._public(item) for item in group]}
+
     async def resolve_by_code(self, code: str) -> dict[str, Any] | None:
         """Resuelve exclusivamente por código de catálogo, útil para confirmar opciones."""
         value = code.strip()

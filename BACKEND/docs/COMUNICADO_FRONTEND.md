@@ -302,4 +302,18 @@ Una cafetería puede ser **1.5**, "Alimentación en general y gastronomía", con
 
 Un rubro reconocido por alias provisional (por ejemplo "cafetería para llevar") también pide confirmación: reenviar con `activity_code`, porque `confirm_activity: true` no alcanza para un alias provisional. La ubicación y la vista previa de compatibilidad ya vienen calculadas en la primera respuesta.
 
+## 12. Nuevo en 0.5.0: chat conversacional → `POST /api/v1/chat`
+
+**Reemplaza lo de §3 y §11 para la experiencia principal.** El chat vive en el backend: la persona escribe como en cualquier chatbot y la IA del backend pregunta lo que falte ("¿vas a tener mesas o es solo para llevar?", la dirección, los m²), evalúa el caso y después responde con fuentes citadas. Qué rubro corresponde, si es compatible y qué trámite aplica lo sigue decidiendo el motor determinista.
+
+- Una llamada por mensaje: `{ "conversation_id": null | "<uuid>", "message": "…" }`. El historial lo guarda el servidor.
+- Mostrar `reply.text`, `reply.notices` (solo cuando vienen) y `reply.citations` (mismas reglas que §3.5).
+- El panel del caso se dibuja con `case`, que tiene **el mismo formato que `/territory`**; solo viene cuando `case_changed` es `true`.
+- Los botones son opcionales: la persona puede responder escribiendo. `quick_replies` queda disponible si más adelante se quieren mostrar (al tocar uno se envía `choice.option_id`).
+- El cuadro principal de la página y el chat flotante deben usar la **misma** conversación (`conversation_id`).
+- Server actions: llamar con la URL completa (`${BACKEND_URL}/api/v1/chat`); una ruta relativa falla con "Failed to parse URL".
+- Con el chat ya no hacen falta Groq, `parseWithGroq`, `extraerActividadDesdeTexto` ni `preguntarSobrePaso`.
+
+Contrato y ejemplos: [CHAT.md](api/CHAT.md) y `api/ejemplo-chat-*.json`.
+
 Dudas: canal de Backend. Cualquier error, adjuntar el `request_id`.

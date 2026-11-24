@@ -96,9 +96,13 @@ class FakeLLM:
         self.reply_inputs: list[str] = []
         self.reply_text = "¿Vas a tener mesas o es solo para llevar?"
         self.fail = False
+        self.failing_models: set[str] = set()
+        self.models: list[str | None] = []
 
-    async def generate_json(self, *, system: str, user: str, schema, model=None, timeout_seconds=None):
-        if self.fail:
+    async def generate_json(self, *, system: str, user: str, schema, model=None, timeout_seconds=None,
+                            max_retries=None):
+        self.models.append(model)
+        if self.fail or model in self.failing_models:
             raise AIProviderError("caído")
         if schema is ChatTurnCandidates:
             return self.extractions.pop(0) if self.extractions else ChatTurnCandidates(intent="pregunta")
@@ -161,12 +165,12 @@ class MemoryConversations:
     async def list_turns(self, conversation_id):
         return self.turns[conversation_id]
 
-    async def count_llm_calls_today(self):
-        return sum(t["llm_calls"] for turns in self.turns.values() for t in turns)
+    async def count_model_calls_today(self, model):
+        return sum(t["models"].count(model) for turns in self.turns.values() for t in turns)
 
 
 class FakeRuns:
-    async def count_llm_answers_today(self):
+    async def count_llm_answers_today(self, model=None):
         return 0
 
 
@@ -338,12 +342,27 @@ def test_sin_ia_responde_con_respaldo_determinista(chat):
     assert second["state"] == "case_ready" and second["case"]["activity"]["code"] == "1.5.3"
 
 
-def test_tope_diario_alcanzado_usa_el_respaldo(chat):
+def test_si_el_modelo_principal_falla_responde_el_de_respaldo(chat):
+    chat.llm.failing_models.add("gemini-3.5-flash-lite")
+    body = chat.send(QUERY)
+    assert chat.llm.models == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    assert body["execution"]["models"] == ["gemini-3.1-flash-lite"] and body["execution"]["fallback"] is None
+    assert body["reply"]["text"] == "¿Vas a tener mesas o es solo para llevar?"
+    assert "AI_BACKUP_MODEL_USED" in body["warnings"]
+
+
+def test_tope_diario_del_principal_pasa_al_respaldo_y_con_ambos_agotados_responde_sin_ia(chat):
     chat.settings.assistant_daily_llm_limit = 1
+    chat.settings.ai_backup_daily_limit = 1
     first = chat.send(QUERY)
-    assert first["execution"]["fallback"] is None
-    second = chat.send("para llevar", first["conversation_id"])
-    assert second["execution"]["fallback"] == "deterministic" and second["execution"]["ai_used"] is False
+    assert first["execution"]["models"] == ["gemini-3.5-flash-lite"]
+    # Principal agotado (1/1): la respuesta la redacta el respaldo, con su propio tope.
+    second = chat.send("hola de nuevo", first["conversation_id"])
+    assert second["execution"]["models"] == ["gemini-3.1-flash-lite"] and second["execution"]["fallback"] is None
+    # Los dos agotados: respaldo determinista, la conversación sigue.
+    third = chat.send("para llevar", first["conversation_id"])
+    assert third["execution"]["fallback"] == "deterministic" and third["execution"]["ai_used"] is False
+    assert third["state"] == "case_ready" and third["case"]["activity"]["code"] == "1.5.3"
 
 
 def test_datos_personales_se_quitan_antes_de_todo(chat):
@@ -357,3 +376,48 @@ def test_datos_personales_se_quitan_antes_de_todo(chat):
 def test_conversacion_inexistente(chat):
     with pytest.raises(ConversationNotFoundError):
         chat.send("hola", str(uuid.uuid4()))
+
+
+def test_direccion_y_para_llevar_en_el_mismo_mensaje_se_resuelven_sin_ia(chat):
+    # Hallazgo de la evaluación con Gemini: "cafetería" + "En Av. Corrientes 2500, para llevar"
+    # no formaba el alias "cafetería para llevar" y la elección quedaba pendiente.
+    first = chat.send("Hola, quiero abrir una cafetería")
+    body = chat.send("En Av. Corrientes 2500, para llevar", first["conversation_id"])
+    call = chat.flow.calls[-1]
+    assert call["activity_code"] == "1.5.3" and call["address_input"] == "Av. Corrientes 2500"
+    assert body["state"] == "case_ready"
+    turn = chat.conversations.turns[uuid.UUID(first["conversation_id"])][-1]
+    assert turn["extraction"]["sources"]["activity_code"] == "deterministic"
+
+
+def test_con_eleccion_pendiente_la_ia_se_consulta_aunque_haya_otros_datos(chat):
+    first = chat.send("Hola, quiero abrir una cafetería")
+    chat.llm.extractions.append(ChatTurnCandidates(
+        chosen_option=OptionChoice(option_id="1.5", evidence="nos sentamos"), intent="datos_del_caso"))
+    body = chat.send("Es en Corrientes 2500, la gente se queda y nos sentamos a charlar", first["conversation_id"])
+    assert chat.flow.calls[-1]["activity_code"] == "1.5" and body["state"] == "case_ready"
+
+
+def test_si_falta_la_direccion_y_el_patron_no_la_toma_se_consulta_la_ia(chat):
+    chat.llm.extractions.append(ChatTurnCandidates(
+        address_candidate=AddressMention(text="Corrientes 2500", evidence="en Corrientes 2500"),
+        intent="datos_del_caso"))
+    chat.send("Decime si mi cafetería en Corrientes 2500 ya está habilitada")
+    assert chat.flow.calls[-1]["address_input"] == "Corrientes 2500"
+
+
+def test_y_si_tuviera_mesas_sin_haber_pasado_por_la_ambiguedad(chat):
+    # Hallazgo de la evaluación: "cafetería para llevar" resuelve directo a 1.5.3 y no quedaban
+    # alternativas para "¿y si pongo mesas?". Ahora se guardan las del alias general.
+    first = chat.send("cafetería para llevar de 40 m2 en Corrientes 2500")
+    pending = chat.conversations.data[uuid.UUID(first["conversation_id"])]["pending"]
+    assert [a["option_id"] for a in pending["alternatives"]] == ["1.5", "1.5.3"]
+    assert pending["activity_alias"] in ("Café", "Cafetería")  # alias general compartido
+    chat.llm.extractions.append(ChatTurnCandidates(
+        chosen_option=OptionChoice(option_id="1.5", evidence="pongo mesas"), intent="datos_del_caso"))
+    body = chat.send("¿Y si en vez de para llevar pongo mesas?", first["conversation_id"])
+    assert chat.flow.calls[-1]["activity_code"] == "1.5" and body["case"]["activity"]["code"] == "1.5"
+    # Y sin IA, "para llevar" vuelve a 1.5.3 por el alias.
+    chat.llm.fail = True
+    back = chat.send("para llevar", first["conversation_id"])
+    assert back["case"]["activity"]["code"] == "1.5.3"

@@ -98,7 +98,11 @@ class Settings(BaseSettings):
     # Tope de respuestas del LLM por día (reinicio a la medianoche del Pacífico, como la cuota de
     # Gemini). 0 = sin tope. Ajustar a los límites reales del proyecto en AI Studio.
     assistant_daily_llm_limit: int = 200
-    # Chat conversacional (POST /api/v1/chat). El tope diario de arriba cuenta también sus llamadas al LLM.
+    # Modelo de respaldo (otra cuota de Gemini): se usa si el principal falla o llega a su tope diario,
+    # con un tope propio. Vacío = sin respaldo. Aplica al chat y al asistente.
+    gemini_backup_model: str = "gemini-3.1-flash-lite"
+    ai_backup_daily_limit: int = 100
+    # Chat conversacional (POST /api/v1/chat). Los topes diarios cuentan también sus llamadas al LLM.
     chat_enabled: bool = True
 
     # Rate limiting (en memoria, por proceso; ver app/core/rate_limit.py)
@@ -209,6 +213,8 @@ class Settings(BaseSettings):
             # hnsw.ef_search (40 por defecto) resultados.
             raise ValueError("rag_top_k no puede superar 10 (límite de hnsw.ef_search)")
 
+        if self.ai_backup_daily_limit < 0:
+            raise ValueError("ai_backup_daily_limit no puede ser negativo (0 = sin tope)")
         if self.assistant_daily_llm_limit < 0:
             raise ValueError("assistant_daily_llm_limit no puede ser negativo (0 = sin tope)")
 

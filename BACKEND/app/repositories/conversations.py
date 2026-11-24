@@ -122,14 +122,19 @@ class ConversationRepository:
             for r in rows
         ]
 
-    async def count_llm_calls_today(self) -> int:
-        """Llamadas al LLM del chat desde la medianoche del Pacífico (reinicio de cuota de Gemini)."""
+    async def count_model_calls_today(self, model: str) -> int:
+        """Llamadas del chat a `model` desde la medianoche del Pacífico (reinicio de cuota de Gemini).
+
+        `models` guarda una entrada por llamada (con repeticiones), así que se cuentan todas.
+        """
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 """
-                SELECT coalesce(sum(llm_calls), 0) FROM public.conversation_turns
-                WHERE created_at >= (date_trunc('day', now() AT TIME ZONE 'America/Los_Angeles')
-                                     AT TIME ZONE 'America/Los_Angeles')
-                """
+                SELECT count(*) FROM public.conversation_turns t, unnest(t.models) AS m(name)
+                WHERE m.name = %s
+                  AND t.created_at >= (date_trunc('day', now() AT TIME ZONE 'America/Los_Angeles')
+                                       AT TIME ZONE 'America/Los_Angeles')
+                """,
+                (model,),
             )
             return int((await cur.fetchone())[0])

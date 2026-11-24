@@ -111,8 +111,11 @@ class LLMProvider(Protocol):
         schema: type[ModelT],
         model: str | None = None,
         timeout_seconds: float | None = None,
+        max_retries: int | None = None,
     ) -> ModelT:
-        """Salida estructurada validada contra `schema` (pydantic). Lanza AIOutputError si no cumple."""
+        """Salida estructurada validada contra `schema` (pydantic). Lanza AIOutputError si no cumple.
+
+        `max_retries=0` para fallar rápido y pasar a otro modelo (chat interactivo)."""
         ...
 
     async def close(self) -> None: ...

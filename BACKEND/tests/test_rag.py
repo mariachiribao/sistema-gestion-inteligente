@@ -15,6 +15,7 @@ from app.rag.assistant import AssistantService, QueryRunNotFoundError
 from app.rag.markdown_chunker import parse_corpus
 from app.rag.prompting import SYSTEM_PROMPT, build_case_context, build_messages, is_generic_question, retrieval_query
 from app.repositories.rag import RetrievedChunk
+from app.services.llm_budget import LLMBudget
 
 CORPUS = Path(__file__).resolve().parents[2] / "DATA" / "corpus" / "corpus_unificado_cafeteria_para_llevar.md"
 
@@ -213,8 +214,12 @@ class FakeRuns:
     async def get_conversation(self, parent_query_run_id, max_turns):
         return self.conversation
 
-    async def count_llm_answers_today(self):
+    async def count_llm_answers_today(self, model=None):
+        # Un número aplica a todos los modelos; un dict, por modelo.
+        if isinstance(self.llm_answers_today, dict):
+            return self.llm_answers_today.get(model, 0)
         return self.llm_answers_today
+
 
     async def get_parent_run(self, query_run_id):
         return None if self.parent is None else {"id": query_run_id, "response_json": self.parent, "activity_id": 1}
@@ -222,6 +227,11 @@ class FakeRuns:
     async def record_run(self, **kwargs):
         self.recorded.append(kwargs)
         return uuid.uuid4()
+
+
+class FakeChatTurns:
+    async def count_model_calls_today(self, model):
+        return 0
 
 
 class FakeRag:
@@ -274,7 +284,8 @@ def service(*, llm=None, chunks=None, parent=PARENT, rag_enabled=True, runs=None
     runs = runs or FakeRuns(parent)
     svc = AssistantService(settings, llm or FakeLLM(), embeddings or FakeEmbeddings(),
                            rag=FakeRag(chunks or [chunk(1, similarity=0.85)]),
-                           runs=runs, models=FakeModels())
+                           runs=runs, models=FakeModels(),
+                           budget=LLMBudget(settings, conversations=FakeChatTurns(), assistant_runs=runs))
     return svc, runs
 
 
@@ -365,6 +376,40 @@ def test_daily_llm_budget_blocks_generation_but_not_no_evidence():
     assert llm.calls == 0 and runs.recorded[0]["status"] == "failed"
     unlimited, _ = service(llm=FakeLLM(), runs=FakeRuns(llm_answers_today=10_000), assistant_daily_llm_limit=0)
     assert ask(unlimited).status == "ok"
+
+
+class ModelAwareLLM(FakeLLM):
+    """Responde con el modelo pedido; los de `failing` fallan por cuota."""
+
+    def __init__(self, failing=()):
+        super().__init__()
+        self.failing, self.models = set(failing), []
+
+    async def generate_text(self, **kwargs):
+        model = kwargs.get("model")
+        self.models.append(model)
+        if model in self.failing:
+            raise AIQuotaError("429", retry_after_seconds=20)
+        return LLMResult(text=self.text, model=model)
+
+
+def test_backup_model_answers_when_primary_reaches_its_daily_limit():
+    llm = ModelAwareLLM()
+    svc, _ = service(llm=llm, runs=FakeRuns(llm_answers_today={"gemini-3.5-flash-lite": 200}),
+                     assistant_daily_llm_limit=200, ai_backup_daily_limit=100)
+    result = ask(svc)
+    assert result.status == "ok" and result.model == "gemini-3.1-flash-lite"
+    assert llm.models == ["gemini-3.1-flash-lite"] and "AI_BACKUP_MODEL_USED" in result.warnings
+
+
+def test_backup_model_answers_when_primary_fails_and_both_failing_is_quota_message():
+    llm = ModelAwareLLM(failing={"gemini-3.5-flash-lite"})
+    result = ask(service(llm=llm)[0])
+    assert result.status == "ok" and llm.models == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    both = ModelAwareLLM(failing={"gemini-3.5-flash-lite", "gemini-3.1-flash-lite"})
+    result = ask(service(llm=both)[0])
+    assert result.status == "unavailable" and "AI_QUOTA_EXHAUSTED" in result.warnings
+    assert result.retry_after_seconds == 20
 
 
 class RecordingEmbeddings(FakeEmbeddings):
