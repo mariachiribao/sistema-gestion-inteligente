@@ -15,6 +15,7 @@ export type MapProps = {
   withPlaces?: boolean
   radius?: number
   offsetCenterRight?: boolean
+  bloqueado?: boolean
 }
 
 export type MapLoaderProps = MapProps & {

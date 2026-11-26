@@ -1,8 +1,7 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import type { ReactNode } from "react";
+import { Geist, Geist_Mono, Archivo, Open_Sans } from "next/font/google";
 import "./globals.css";
-import Nav from "../components/nav/Nav";
 import { Providers } from "./providers";
-import { Archivo, Open_Sans } from 'next/font/google'
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -15,16 +14,18 @@ const geistMono = Geist_Mono({
 });
 
 const archivo = Archivo({
-  subsets: ['latin'],
-  weight: ['100', '200', '300', '400', '500', '600', '700', '800', '900'],
-  variable: '--font-archivo',
-})
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  variable: "--font-archivo",
+  display: "swap",
+});
 
 const openSans = Open_Sans({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700', '800'],
-  variable: '--font-opensans',
-})
+  subsets: ["latin"],
+  weight: ["400", "600", "700"],
+  variable: "--font-open-sans",
+  display: "swap",
+});
 
 export const metadata = {
   title: "TADiA",
@@ -34,21 +35,15 @@ export const metadata = {
   },
 };
 
-export default function RootLayout({ children }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="es"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${archivo.variable} ${openSans.variable} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col font-sans">
         <Providers>
-          {/* Esperando un nav nuevo 
-          <header> 
-            <Nav></Nav>
-          </header> */}
-          <main>
-            {children}
-          </main>
+          <main>{children}</main>
         </Providers>
       </body>
     </html>

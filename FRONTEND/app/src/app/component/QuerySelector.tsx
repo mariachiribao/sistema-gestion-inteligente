@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useContext, useEffect, useState } from "react"
+import React, { useContext, useEffect, useRef, useState } from "react"
 import type { ConsultaGuardadaItem } from "../../features/consulta/consulta-context"
 import { ConsultaContext } from "../../features/consulta/consulta-context"
 
@@ -57,19 +57,55 @@ function LineaConectora({ activa = false }: { activa?: boolean }) {
 export function QuerySelector() {
   const ctx = useContext(ConsultaContext) as any
   const [mounted, setMounted] = useState(false)
-  // En mobile arranca contraído para no tapar la vista; en sm+ queda expandido
+  // Arranca siempre colapsado en cualquier tamaño de pantalla
   const [colapsado, setColapsado] = useState(true)
   const [seleccionVisualId, setSeleccionVisualId] = useState<string | null>(
     null
   )
 
+  // Estado y referencias para arrastrar el panel
+  const navRef = useRef<HTMLElement | null>(null)
+  const [posicion, setPosicion] = useState<{ x: number; y: number } | null>(
+    null
+  )
+  const [arrastrando, setArrastrando] = useState(false)
+  const dragInfoRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    origX: number
+    origY: number
+    seMovio: boolean
+  } | null>(null)
+  const ignorarClickRef = useRef(false)
+
   useEffect(() => {
     setMounted(true)
     setSeleccionVisualId(null)
-    if (typeof window !== "undefined" && window.innerWidth >= 640) {
-      setColapsado(false)
-    }
   }, [])
+
+  // Mantiene el componente dentro de la pantalla si se redimensiona la ventana
+  useEffect(() => {
+    if (!posicion) return
+
+    const ajustarAlViewport = () => {
+      if (!navRef.current) return
+      const rect = navRef.current.getBoundingClientRect()
+      const maxX = Math.max(8, window.innerWidth - rect.width - 8)
+      const maxY = Math.max(8, window.innerHeight - rect.height - 8)
+
+      setPosicion((prev) => {
+        if (!prev) return null
+        return {
+          x: Math.min(Math.max(8, prev.x), maxX),
+          y: Math.min(Math.max(8, prev.y), maxY),
+        }
+      })
+    }
+
+    window.addEventListener("resize", ajustarAlViewport)
+    return () => window.removeEventListener("resize", ajustarAlViewport)
+  }, [posicion])
 
   const consultas: ConsultaGuardadaItem[] = ctx?.consultasGuardadas ?? []
 
@@ -83,6 +119,74 @@ export function QuerySelector() {
   }, [consultas, seleccionVisualId])
 
   if (!mounted || consultas.length === 0) return null
+
+  const manejarPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return
+    const nav = navRef.current
+    if (!nav) return
+
+    const rect = nav.getBoundingClientRect()
+    dragInfoRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: rect.left,
+      origY: rect.top,
+      seMovio: false,
+    }
+
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  const manejarPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const info = dragInfoRef.current
+    const nav = navRef.current
+    if (!info || info.pointerId !== e.pointerId || !nav) return
+
+    const deltaX = e.clientX - info.startX
+    const deltaY = e.clientY - info.startY
+
+    // Umbral de 5px para distinguir entre un tap/click y un arrastre real
+    if (!info.seMovio && Math.hypot(deltaX, deltaY) < 5) return
+
+    if (!info.seMovio) {
+      info.seMovio = true
+      setArrastrando(true)
+    }
+
+    const rect = nav.getBoundingClientRect()
+    const maxX = Math.max(8, window.innerWidth - rect.width - 8)
+    const maxY = Math.max(8, window.innerHeight - rect.height - 8)
+
+    const nuevoX = Math.min(Math.max(8, info.origX + deltaX), maxX)
+    const nuevoY = Math.min(Math.max(8, info.origY + deltaY), maxY)
+
+    setPosicion({ x: nuevoX, y: nuevoY })
+  }
+
+  const finalizarArrastre = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const info = dragInfoRef.current
+    if (!info || info.pointerId !== e.pointerId) return
+
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+
+    if (info.seMovio) {
+      ignorarClickRef.current = true
+      setTimeout(() => {
+        ignorarClickRef.current = false
+      }, 0)
+    }
+
+    dragInfoRef.current = null
+    setArrastrando(false)
+  }
+
+  const manejarToggleColapso = () => {
+    if (ignorarClickRef.current) return
+    setColapsado((prev) => !prev)
+  }
 
   const estiloBaseNodo =
     "border-white/15 bg-slate-900/85 text-slate-200 hover:border-white/30 hover:bg-slate-900/95"
@@ -111,24 +215,48 @@ export function QuerySelector() {
     }
   }
 
+  // Empieza arriba a la derecha; al arrastrarlo toma coordenadas exactas (left/top)
+  const clasesPosicion = posicion
+    ? colapsado
+      ? "w-auto items-center"
+      : "w-[min(16rem,calc(100vw-1.25rem))] items-center sm:w-60"
+    : colapsado
+      ? "right-2.5 top-3 w-auto items-center sm:right-5 sm:top-4"
+      : "right-2.5 top-3 w-[min(16rem,calc(100vw-1.25rem))] items-center sm:right-5 sm:top-4 sm:w-60"
+
   return (
     <nav
+      ref={navRef}
       aria-label="Selector vertical de consultas"
-      className={`fixed right-2.5 top-3 z-40 flex max-h-[calc(100dvh-1.5rem)] flex-col bg-transparent transition-all duration-300 sm:left-5 sm:right-auto sm:top-1/2 sm:max-h-[82vh] sm:-translate-y-1/2 ${
-        colapsado
-          ? "w-auto items-end sm:left-2 sm:items-center"
-          : "w-[min(16rem,calc(100vw-1.25rem))] items-end sm:w-60 sm:items-center"
-      }`}
+      style={
+        posicion
+          ? {
+              left: `${posicion.x}px`,
+              top: `${posicion.y}px`,
+            }
+          : undefined
+      }
+      className={`fixed z-40 flex max-h-[calc(100dvh-1.5rem)] flex-col bg-transparent sm:max-h-[82vh] ${
+        arrastrando ? "transition-none" : "transition-all duration-300"
+      } ${clasesPosicion}`}
     >
-      {/* Etiqueta Consultas con área táctil cómoda en mobile */}
+      {/* Etiqueta Consultas (zona arrastrable + botón expandir/contraer) */}
       <button
         type="button"
-        onClick={() => setColapsado((prev) => !prev)}
+        onPointerDown={manejarPointerDown}
+        onPointerMove={manejarPointerMove}
+        onPointerUp={finalizarArrastre}
+        onPointerCancel={finalizarArrastre}
+        onClick={manejarToggleColapso}
         aria-expanded={!colapsado}
-        title={colapsado ? "Expandir consultas" : "Contraer consultas"}
-        className={`flex min-h-9 w-fit cursor-pointer items-center gap-2 rounded-lg border py-1.5 shadow-sm backdrop-blur-md transition-all duration-300 active:scale-95 ${
-          colapsado ? "px-3" : "px-3.5"
-        } ${estiloBaseNodo}`}
+        title={
+          colapsado
+            ? "Arrastrar o expandir consultas"
+            : "Arrastrar o contraer consultas"
+        }
+        className={`mx-auto flex min-h-9 w-fit touch-none select-none items-center justify-center gap-2 rounded-lg border py-1.5 shadow-sm backdrop-blur-md transition-all duration-300 active:scale-95 ${
+          arrastrando ? "cursor-grabbing ring-1 ring-sky-400/50" : "cursor-grab"
+        } ${colapsado ? "px-3" : "px-3.5"} ${estiloBaseNodo}`}
       >
         <span
           className={`h-1.5 w-1.5 rounded-full transition-colors duration-300 ${

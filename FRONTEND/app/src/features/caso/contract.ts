@@ -344,3 +344,27 @@ export function variantFromError(error: BackendError): ResponseVariant {
   if (error.status === 422) return "sin_resultados"
   return "error_temporal"
 }
+
+export function formatearDireccion(dir?: string | null): string {
+  const limpia = (dir ?? "").trim()
+  if (!limpia) return ""
+
+  // Si viene todo en mayúsculas, pasamos a capitalización de palabras
+  const base =
+    limpia === limpia.toUpperCase()
+      ? limpia
+          .toLowerCase()
+          .replace(/(^|\s|,)\S/g, (l) => l.toUpperCase())
+          .replace(/\bCaba\b/g, "CABA")
+      : limpia
+
+  // Acomoda "Corrientes Av. 2500" o "Corrientes Av. 2500, CABA" -> "Av. Corrientes 2500..."
+  return base.replace(
+    /^(.+?)\s+(Av\.?|Avenida|Avda\.?)\s+(\d+[^,]*)(?:,\s*(.+))?$/i,
+    (_match, calle, _av, altura, resto) => {
+      const avNormalizada = "Av."
+      const principal = `${avNormalizada} ${calle.trim()} ${altura.trim()}`
+      return resto ? `${principal}, ${resto.trim()}` : principal
+    }
+  )
+}

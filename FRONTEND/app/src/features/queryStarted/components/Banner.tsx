@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useConsulta } from "../../consulta/use-consulta"
 import { TextoCambioTypewriter } from "../../../app/component/TextoCambioTypeWriter"
+import { formatearDireccion } from "../../caso/contract"
 
 interface ConsultaBannerProps {
     categoria?: string
@@ -69,10 +70,10 @@ export function Banner({
 
     const rubroFinal = (rubro ?? actividadProvider) || "Rubro no especificado"
     const ubicacionFinal =
-        (ubicacion ?? ubicacionProvider) || "Ubicación no especificada"
+        formatearDireccion(ubicacion ?? ubicacionProvider) || "Ubicación no especificada"
 
     return (
-        <section className="w-full max-w-full overflow-x-hidden bg-[linear-gradient(69.9deg,_#0B1930_18.75%,_#162C66_61.61%,_#101C3E_108.04%)] text-white">
+        <section className="w-full flex items-center flex-col overflow-x-hidden bg-[linear-gradient(69.9deg,_#0B1930_18.75%,_#162C66_61.61%,_#101C3E_108.04%)] text-white">
             {/* Barra superior fina con degradado cian -> azul -> violeta */}
             <div
                 aria-hidden="true"
@@ -80,7 +81,7 @@ export function Banner({
             />
 
             {/* Contenedor principal */}
-            <div className="mx-auto flex w-full max-w-6xl flex-col px-4 py-6 sm:px-6 sm:py-11 lg:w-[80%] lg:px-0">
+            <div className="flex w-full max-w-7xl flex-col px-4 py-6 sm:px-6 sm:py-11 lg:w-[80%] lg:px-0">
                 {/* Breadcrumb */}
                 <nav
                     aria-label="Ruta de navegación"

@@ -177,7 +177,10 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
   }
 
   // ---------------------------------------------------------------- chat
-  async function enviarMensaje(mensaje: string, opcion: OpcionActividad | null = null): Promise<ChatResponse | null> {
+  async function enviarMensaje(
+    mensaje: string,
+    opcion: OpcionActividad | null = null
+  ): Promise<ChatResponse | null> {
     const limpio = mensaje.trim()
     if (!limpio && !opcion) {
       // Hero E / estado "Campo vacío": validación local, sin llamar al backend.
@@ -192,7 +195,10 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
     setErrorBackend(null)
     setVariante(null)
     if (!consultaIniciada) setVistaHero("cargando")
-    setMensajes((prev) => [...prev, { id: nuevoId(), rol: "persona", texto: opcion?.label ?? limpio }])
+    setMensajes((prev) => [
+      ...prev,
+      { id: nuevoId(), rol: "persona", texto: opcion?.label ?? limpio },
+    ])
 
     try {
       const res = await enviarChat({
@@ -205,17 +211,49 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
         setVariante(variantFromError(res.error))
         setReintentarEn(res.error.retryAfterSeconds ?? null)
         setVistaHero("error")
-        setMensajes((prev) => [...prev, { id: nuevoId(), rol: "tadia", texto: res.error.message, error: true }])
+        setMensajes((prev) => [
+          ...prev,
+          { id: nuevoId(), rol: "tadia", texto: res.error.message, error: true },
+        ])
         return null
       }
 
       const data = res.data
-      const nuevoCaso = data.case ?? caso // `case` llega solo cuando cambió: si no, sigue el último.
-      if (data.conversation_id !== conversationId) setConversationId(data.conversation_id)
+      const nuevosFields: Record<string, CaseFieldValue> =
+        data.case_fields && Object.keys(data.case_fields).length > 0
+          ? { ...caseFields, ...data.case_fields }
+          : caseFields
+
+      const cambiosCalculados: FieldChange[] =
+        data.changes && data.changes.length > 0
+          ? data.changes
+          : Object.entries(nuevosFields)
+            .filter(([campo, dato]) => caseFields[campo]?.value !== dato.value)
+            .map(([campo, dato]) => ({
+              field: campo,
+              before: caseFields[campo]?.value ?? null,
+              after: dato.value,
+              origin: dato.origin,
+            }))
+
+      let nuevoCaso = data.case ?? caso
+
+      // Si cambiaron campos del local (ej. surface_m2) pero /chat no devolvió `case`,
+      // pedimos GET /chat/{id} para traer el caso y la vía de trámite recalculados.
+      if (!data.case && cambiosCalculados.length > 0) {
+        const conv = await obtenerConversacion(data.conversation_id)
+        if (conv.ok && conv.data.case) {
+          nuevoCaso = conv.data.case
+        }
+      }
+
+      if (data.conversation_id !== conversationId) {
+        setConversationId(data.conversation_id)
+      }
       setChat(data)
       setCaso(nuevoCaso)
-      setCaseFields(data.case_fields ?? {})
-      setCambios(data.changes ?? [])
+      setCaseFields(nuevosFields)
+      setCambios(cambiosCalculados)
       setVariante(variantFromChat(data))
       setReintentarEn(data.reply.retry_after_seconds ?? null)
       setMensajes((prev) => [
@@ -229,12 +267,15 @@ export function ConsultaProvider({ children }: { children: React.ReactNode }) {
           avisos: data.reply.notices,
         },
       ])
+
       const loc = nuevoCaso?.location
-      if (data.case && loc?.latitude && loc?.longitude) {
+      if (loc?.latitude && loc?.longitude) {
         setPunto({ lat: loc.latitude, lng: loc.longitude })
         setPlacesRefreshKey((k) => k + 1)
       }
-      if (!consultaIniciada) setVistaHero(vistaDesdeChat(data, nuevoCaso))
+      if (!consultaIniciada) {
+        setVistaHero(vistaDesdeChat(data, nuevoCaso))
+      }
       guardarConsulta(data.conversation_id, nuevoCaso, limpio || opcion?.label || "")
       return data
     } finally {

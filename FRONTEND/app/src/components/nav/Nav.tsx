@@ -13,7 +13,6 @@ export default function Nav() {
             href="#recorrido-tramite"
             className="text-xs sm:text-sm font-bold text-[#035C80] hover:underline"
           >
-            Cómo funciona
           </a>
         </div>
       </div>

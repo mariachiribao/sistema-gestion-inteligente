@@ -10,17 +10,30 @@ setWorkerUrl("/maplibre/maplibre-gl-worker.mjs")
 
 const DEFAULT_PADDING = { left: 0, top: 0, right: 0, bottom: 0 }
 
-export function AddressMap({ lat, lng, height, onMapLoad, onLocationClick, offsetCenterRight }: MapProps) {
+export function AddressMap({
+  lat,
+  lng,
+  height,
+  onMapLoad,
+  onLocationClick,
+  offsetCenterRight,
+  bloqueado = false,
+}: MapProps) {
   const container = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<Map | null>(null)
+  const mapRef = useRef(null)
   const markerRef = useRef<Marker | null>(null)
   const onLocationClickRef = useRef(onLocationClick)
+  const bloqueadoRef = useRef(bloqueado)
   const coordsRef = useRef({ lat, lng })
   coordsRef.current = { lat, lng }
 
   useEffect(() => {
     onLocationClickRef.current = onLocationClick
   }, [onLocationClick])
+
+  useEffect(() => {
+    bloqueadoRef.current = bloqueado
+  }, [bloqueado])
 
   useEffect(() => {
     if (!container.current || mapRef.current) return
@@ -46,16 +59,19 @@ export function AddressMap({ lat, lng, height, onMapLoad, onLocationClick, offse
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left")
 
     map.on("click", (e) => {
+      if (bloqueadoRef.current) return
       const { lng: clickLng, lat: clickLat } = e.lngLat
       if (markerRef.current) {
         markerRef.current.setLngLat([clickLng, clickLat])
       } else {
-        markerRef.current = new Marker().setLngLat([clickLng, clickLat]).addTo(map)
+        markerRef.current = new Marker({ draggable: false })
+          .setLngLat([clickLng, clickLat])
+          .addTo(map)
       }
       onLocationClickRef.current?.(clickLat, clickLng)
     })
 
-    markerRef.current = new Marker().setLngLat([lng, lat]).addTo(map)
+    markerRef.current = new Marker({ draggable: false }).setLngLat([lng, lat]).addTo(map)
     mapRef.current = map
     onMapLoad?.(map)
 

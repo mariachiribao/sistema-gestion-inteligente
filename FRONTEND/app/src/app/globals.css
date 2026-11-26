@@ -7,60 +7,201 @@
   --blue-button: #1D3343;
   --textColor: #fafafa;
   --color-nav: #D6E4F6;
+
+  /* Tokens de interacción y superficies (botones / estados) */
+  --border-action: #B7CDE5;
+  --interaction-focus: #2868A7;
+  --interaction-disabled-surface: #E8EEF5;
+  --surface-card: #FFFFFF;
+}
+
+@theme inline {
+  --font-display: var(--font-archivo), "Archivo", sans-serif;
+  --font-sans: var(--font-open-sans), "Open Sans", sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-link: var(--link);
+  --color-button: var(--blue-button);
+  --color-textColor: var(--textColor);
+  --color-nav: var(--color-nav);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-  font-family: var(--font-open-sans), sans-serif;
+  font-family: var(--font-open-sans), Arial, Helvetica, sans-serif;
 }
 
-@layer utilities {
-  .bg-background {
-    background-color: var(--background);
+/* Escala tipográfica — Títulos (Archivo) */
+.type-display-home {
+  font-family: var(--font-archivo), "Archivo", sans-serif;
+  font-size: 80px;
+  line-height: 92px;
+  font-weight: 700;
+}
+
+.type-heading-hero {
+  font-family: var(--font-archivo), "Archivo", sans-serif;
+  font-size: 46px;
+  line-height: 57px;
+  font-weight: 600;
+}
+
+.type-heading-result {
+  font-family: var(--font-archivo), "Archivo", sans-serif;
+  font-size: 47px;
+  line-height: 58px;
+  font-weight: 700;
+}
+
+.type-heading-card {
+  font-family: var(--font-archivo), "Archivo", sans-serif;
+  font-size: 25px;
+  line-height: 34px;
+  font-weight: 600;
+}
+
+.type-heading-section {
+  font-family: var(--font-archivo), "Archivo", sans-serif;
+  font-size: 21px;
+  line-height: 29px;
+  font-weight: 600;
+}
+
+/* Escala tipográfica — Cuerpo y etiquetas (Open Sans) */
+.type-body-hero {
+  font-family: var(--font-open-sans), "Open Sans", sans-serif;
+  font-size: 17px;
+  line-height: 27px;
+  font-weight: 400;
+}
+
+.type-body-primary {
+  font-family: var(--font-open-sans), "Open Sans", sans-serif;
+  font-size: 15px;
+  line-height: 23px;
+  font-weight: 400;
+}
+
+.type-body-secondary {
+  font-family: var(--font-open-sans), "Open Sans", sans-serif;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 400;
+}
+
+.type-body-caption {
+  font-family: var(--font-open-sans), "Open Sans", sans-serif;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+.type-label-button {
+  font-family: var(--font-open-sans), "Open Sans", sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.type-label-field {
+  font-family: var(--font-open-sans), "Open Sans", sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.type-label-eyebrow {
+  font-family: var(--font-open-sans), "Open Sans", sans-serif;
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 700;
+}
+
+@keyframes slideSubida {
+  0% {
+    opacity: 0.72;
+    transform: translateY(-18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideBajada {
+  0% {
+    opacity: 0.72;
+    transform: translateY(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-subida {
+  animation: slideSubida 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-slide-bajada {
+  animation: slideBajada 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (max-width: 639px) {
+  .type-display-home {
+    font-size: 36px;
+    line-height: 42px;
   }
 
-  .text-foreground {
-    color: var(--foreground);
+  .type-heading-hero {
+    font-size: 26px;
+    line-height: 32px;
   }
 
-  .border-nav {
-    border-color: var(--color-nav);
+  .type-heading-result {
+    font-size: 26px;
+    line-height: 32px;
   }
 
-  .text-link {
-    color: var(--link);
+  .type-heading-card {
+    font-size: 16px;
+    line-height: 24px;
   }
 
-  .focus\:border-link:focus {
-    border-color: var(--link);
+  .type-heading-section {
+    font-size: 16px;
+    line-height: 22px;
   }
 
-  .focus\:ring-link\/30:focus {
-    --tw-ring-color: rgb(3 92 128 / 0.3);
+  .type-body-hero {
+    font-size: 15px;
+    line-height: 23px;
   }
 
-  .bg-button {
-    background-color: var(--blue-button);
+  .type-body-primary {
+    font-size: 14px;
+    line-height: 21px;
   }
 
-  .hover\:bg-button\/95:hover {
-    background-color: rgb(29 51 67 / 0.95);
+  .type-body-secondary {
+    font-size: 13px;
+    line-height: 19px;
   }
 
-  .text-textColor {
-    color: var(--textColor);
+  .type-body-caption {
+    font-size: 12px;
+    line-height: 18px;
   }
+}
 
-  .animate-gradient {
-    background-size: 400% 400%;
-    animation: gradient 12s ease infinite;
-  }
+.animate-gradient {
+  background-size: 400% 400%;
+  animation: gradient 12s ease infinite;
 }
 
 @keyframes gradient {
-
   0%,
   100% {
     background-position: 0% 50%;
@@ -74,7 +215,6 @@ body {
 @keyframes fadeIn {
   from {
     opacity: 0;
-
   }
 
   to {
@@ -92,7 +232,6 @@ body {
   }
 }
 
-
 .animate-fade-in {
   animation: fadeIn 0.6s ease-out forwards;
 }
@@ -109,13 +248,28 @@ body {
   font-family: var(--font-open-sans), sans-serif;
 }
 
-
-
-/* Impresión de la carpeta y los certificados simulados: solo el área imprimible. */
 @media print {
-  body * { visibility: hidden; }
-  .print-area, .print-area * { visibility: visible; }
-  .print-area { position: absolute; inset: 0; padding: 16px; }
-  .no-print { display: none !important; }
-  .certificado { break-inside: avoid; page-break-inside: avoid; }
+  body * {
+    visibility: hidden;
+  }
+
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+
+  .print-area {
+    position: absolute;
+    inset: 0;
+    padding: 16px;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .certificado {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

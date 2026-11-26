@@ -22,6 +22,7 @@ export function MapLoader({
   onLocationClick,
   analysisLayers,
   territoryData,
+  bloqueado = false,
 }: MapLoaderProps) {
   const { radius: committedRadius } = useConsulta()
   const [Mapa, setMapa] = useState<ComponentType<
@@ -92,7 +93,8 @@ export function MapLoader({
         lng={lng}
         height={isTailwindHeightClass ? "100%" : height}
         offsetCenterRight={Boolean(analysisLayers)}
-        onLocationClick={onLocationClick}
+        onLocationClick={bloqueado ? undefined : onLocationClick}
+        bloqueado={bloqueado}
         onMapLoad={(map) => {
           mapRef.current = map
           setMapReady(true)
@@ -108,7 +110,7 @@ export function MapLoader({
             count={data?.features.length}
           />
 
-          {onRadiusChange && onRadiusCommit && (
+          {onRadiusChange && onRadiusCommit && !bloqueado && (
             <MapRadiusControl
               radius={radius}
               onChange={onRadiusChange}

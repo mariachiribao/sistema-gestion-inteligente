@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { AnalysisLayers } from "../../mapa/types"
 import { MapLoader } from "../../mapa/components/MapLoader"
-import { useConsulta } from "../use-consulta" // ajustá la ruta según tu carpeta
+import { useConsulta } from "../use-consulta"
 
 const CAPAS_OPCIONES: Array<{ key: keyof AnalysisLayers; label: string }> = [
   { key: "parcela", label: "Parcela" },
@@ -17,6 +17,7 @@ interface MapaProps {
   radius?: number
   onRadiusChange?: (radius: number) => void
   onRadiusCommit?: (radius: number) => void
+  onLocationClick?: (lat: number, lng: number) => void
   consultaConfirmada?: unknown
   tituloConsulta?: string
   direccionMostrada?: string
@@ -26,6 +27,8 @@ interface MapaProps {
   onVolverAConsulta?: () => void
   height?: string
   compacta?: boolean
+  mostrarCapas?: boolean
+  bloqueado?: boolean
 }
 
 function formatearDireccionMapa(dir: string): string {
@@ -48,6 +51,7 @@ export function Mapa({
   radius,
   onRadiusChange,
   onRadiusCommit,
+  onLocationClick,
   consultaConfirmada,
   tituloConsulta,
   direccionMostrada,
@@ -57,6 +61,8 @@ export function Mapa({
   onVolverAConsulta,
   height = "24rem",
   compacta = false,
+  mostrarCapas = true,
+  bloqueado = false,
 }: MapaProps) {
   const ctx = useConsulta() as any
 
@@ -83,17 +89,23 @@ export function Mapa({
 
   const radiusFinal = radius ?? ctx?.radius ?? 0.3
 
-  const handleRadiusChange =
-    onRadiusChange ??
-    ((nuevoRadio: number) => {
-      ctx?.setRadius?.(nuevoRadio)
-    })
+  const handleRadiusChange = bloqueado
+    ? () => {}
+    : (onRadiusChange ??
+      ((nuevoRadio: number) => {
+        ctx?.setRadius?.(nuevoRadio)
+      }))
 
-  const handleRadiusCommit =
-    onRadiusCommit ??
-    ((_nuevoRadio: number) => {
-      // El radio solo cambia la capa de comercios cercanos; el caso no se reevalúa.
-    })
+  const handleRadiusCommit = bloqueado
+    ? () => {}
+    : (onRadiusCommit ??
+      ((_nuevoRadio: number) => {
+        // El radio solo cambia la capa de comercios cercanos; el caso no se reevalúa.
+      }))
+
+  const handleLocationClickFinal = bloqueado
+    ? undefined
+    : (onLocationClick ?? ctx?.onLocationClick)
 
   const actividadExtraida =
     typeof (datosActivos as any)?.activity === "string"
@@ -145,15 +157,37 @@ export function Mapa({
 
   // Compatibilidad del Cuadro de Usos 3.3 tal como la evaluó el backend: "sin datos" nunca es "no permitido".
   const compatStatus: string | undefined =
-    esCompatible === undefined ? (datosActivos as any)?.compatibility?.status : esCompatible ? "compatible" : "not_compatible"
+    esCompatible === undefined
+      ? (datosActivos as any)?.compatibility?.status
+      : esCompatible
+        ? "compatible"
+        : "not_compatible"
   const ESTADOS: Record<string, { texto: string; clase: string }> = {
-    compatible: { texto: "Uso permitido (no es una aprobación)", clase: "text-emerald-700" },
-    conditional: { texto: "Uso permitido con condiciones", clase: "text-amber-700" },
-    council_review: { texto: "Requiere evaluación del Consejo", clase: "text-amber-700" },
-    not_compatible: { texto: "Uso no permitido con los datos informados", clase: "text-red-700" },
-    insufficient_data: { texto: "Sin datos suficientes para evaluar", clase: "text-slate-600" },
+    compatible: {
+      texto: "Uso permitido (no es una aprobación)",
+      clase: "text-emerald-700",
+    },
+    conditional: {
+      texto: "Uso permitido con condiciones",
+      clase: "text-amber-700",
+    },
+    council_review: {
+      texto: "Requiere evaluación del Consejo",
+      clase: "text-amber-700",
+    },
+    not_compatible: {
+      texto: "Uso no permitido con los datos informados",
+      clase: "text-red-700",
+    },
+    insufficient_data: {
+      texto: "Sin datos suficientes para evaluar",
+      clase: "text-slate-600",
+    },
   }
-  const estadoUbicacion = (compatStatus && ESTADOS[compatStatus]) || { texto: "Sin evaluar", clase: "text-slate-600" }
+  const estadoUbicacion = (compatStatus && ESTADOS[compatStatus]) || {
+    texto: "Sin evaluar",
+    clase: "text-slate-600",
+  }
 
   const handleVolverFinal = onVolverAConsulta ?? ctx?.volverAConsulta ?? (() => {})
 
@@ -177,6 +211,8 @@ export function Mapa({
         radius={radiusFinal}
         onRadiusChange={handleRadiusChange}
         onRadiusCommit={handleRadiusCommit}
+        onLocationClick={handleLocationClickFinal}
+        bloqueado={bloqueado}
         analysisLayers={capas}
         territoryData={datosActivos}
       />
@@ -234,35 +270,37 @@ export function Mapa({
       </div>
 
       {/* Tarjeta flotante derecha: Capas del análisis */}
-      <div
-        className={
-          compacta
-            ? "pointer-events-auto absolute bottom-3 right-3 z-10 w-36 rounded-lg border border-slate-200/90 bg-white/95 p-2.5 shadow-md backdrop-blur-xs sm:w-44"
-            : "pointer-events-auto absolute bottom-2.5 right-2.5 z-10 w-38 rounded-lg border border-slate-200/90 bg-white/95 p-2.5 shadow-md backdrop-blur-xs sm:bottom-4 sm:right-4 sm:w-44 sm:p-3 md:bottom-6 md:right-6 md:w-52 md:rounded-xl md:p-3.5"
-        }
-      >
-        <p className="text-[10px] font-bold text-slate-800 md:text-[11px]">
-          Capas del análisis
-        </p>
-        <div className="mt-1.5 flex flex-col gap-1.5 text-[10px] text-slate-700 sm:text-[11px] md:mt-2.5 md:gap-2 md:text-xs">
-          {CAPAS_OPCIONES.map(({ key, label }) => (
-            <label
-              key={key}
-              className="flex cursor-pointer select-none items-center gap-1.5 md:gap-2"
-            >
-              <input
-                type="checkbox"
-                checked={capas[key]}
-                onChange={(e) =>
-                  setCapas((prev) => ({ ...prev, [key]: e.target.checked }))
-                }
-                className="h-3 w-3 rounded accent-[#1D3343] md:h-3.5 md:w-3.5"
-              />
-              <span>{label}</span>
-            </label>
-          ))}
+      {mostrarCapas && (
+        <div
+          className={
+            compacta
+              ? "pointer-events-auto absolute bottom-3 right-3 z-10 w-36 rounded-lg border border-slate-200/90 bg-white/95 p-2.5 shadow-md backdrop-blur-xs sm:w-44"
+              : "pointer-events-auto absolute bottom-2.5 right-2.5 z-10 w-38 rounded-lg border border-slate-200/90 bg-white/95 p-2.5 shadow-md backdrop-blur-xs sm:bottom-4 sm:right-4 sm:w-44 sm:p-3 md:bottom-6 md:right-6 md:w-52 md:rounded-xl md:p-3.5"
+          }
+        >
+          <p className="text-[10px] font-bold text-slate-800 md:text-[11px]">
+            Capas del análisis
+          </p>
+          <div className="mt-1.5 flex flex-col gap-1.5 text-[10px] text-slate-700 sm:text-[11px] md:mt-2.5 md:gap-2 md:text-xs">
+            {CAPAS_OPCIONES.map(({ key, label }) => (
+              <label
+                key={key}
+                className="flex cursor-pointer select-none items-center gap-1.5 md:gap-2"
+              >
+                <input
+                  type="checkbox"
+                  checked={capas[key]}
+                  onChange={(e) =>
+                    setCapas((prev) => ({ ...prev, [key]: e.target.checked }))
+                  }
+                  className="h-3 w-3 rounded accent-[#1D3343] md:h-3.5 md:w-3.5"
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </section>
   )
 }
