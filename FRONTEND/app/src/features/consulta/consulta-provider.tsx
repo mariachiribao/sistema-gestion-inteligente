@@ -27,7 +27,7 @@ import {
   type ResponseVariant,
 } from "../caso/contract"
 
-// La conversación vive en el servidor; el navegador solo guarda su id (por pestaña).
+// La conversación vive en el servidor; el navegador guarda su id y el historial en localStorage.
 const STORAGE_CONVERSATION_ID_KEY = "tadia_conversation_id_v2"
 const STORAGE_CONSULTAS_KEY = "tadia_consultas_v2"
 
@@ -36,7 +36,7 @@ const COORDS_DEFAULT: Punto = { lat: -34.603722, lng: -58.381592 }
 function leerStorage(key: string): string | null {
   if (typeof window === "undefined") return null
   try {
-    return window.sessionStorage.getItem(key)
+    return window.localStorage.getItem(key)
   } catch {
     return null
   }
@@ -45,8 +45,8 @@ function leerStorage(key: string): string | null {
 function escribirStorage(key: string, value: string | null) {
   if (typeof window === "undefined") return
   try {
-    if (value === null) window.sessionStorage.removeItem(key)
-    else window.sessionStorage.setItem(key, value)
+    if (value === null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, value)
   } catch {
     // Storage bloqueado (modo privado): la página sigue funcionando sin recordar la consulta.
   }
