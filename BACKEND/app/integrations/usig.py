@@ -10,6 +10,7 @@ import json
 import logging
 import random
 import re
+import time
 from typing import Any
 
 import httpx
@@ -48,6 +49,9 @@ class USIGClient:
         )
         self._semaphore = asyncio.Semaphore(max(1, max_concurrency))
         self._timeout = httpx.Timeout(timeout, connect=3.0)
+        # Respaldo HTTP: USIG a veces corta el handshake TLS (26/11/2026: HTTPS caído, HTTP disponible).
+        # Son datos públicos sin credenciales; si HTTPS falla al conectar se usa HTTP por un tiempo.
+        self._http_fallback_until = 0.0
 
     async def close(self) -> None:
         if self._created_client:
@@ -66,11 +70,31 @@ class USIGClient:
         except json.JSONDecodeError as exc:
             raise USIGClientError("USIG devolvió una respuesta que no es JSON válido.") from exc
 
+    HTTP_FALLBACK_SECONDS = 600.0
+
+    @staticmethod
+    def _as_http(url: str) -> str:
+        return "http://" + url[len("https://"):] if url.startswith("https://") else url
+
+    async def _fetch(self, url: str, params: dict[str, Any] | None) -> httpx.Response:
+        """GET con respaldo a HTTP si el handshake HTTPS de USIG falla."""
+        if url.startswith("https://") and time.monotonic() < self._http_fallback_until:
+            return await self._client.get(self._as_http(url), params=params, timeout=self._timeout)
+        try:
+            return await self._client.get(url, params=params, timeout=self._timeout)
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            if not url.startswith("https://"):
+                raise
+            logger.warning("USIG HTTPS no disponible: se usa HTTP por %.0f s", self.HTTP_FALLBACK_SECONDS)
+            response = await self._client.get(self._as_http(url), params=params, timeout=self._timeout)
+            self._http_fallback_until = time.monotonic() + self.HTTP_FALLBACK_SECONDS
+            return response
+
     async def _get(self, url: str, params: dict[str, Any] | None = None) -> Any:
         async with self._semaphore:
             for attempt in range(self.max_retries + 1):
                 try:
-                    response = await self._client.get(url, params=params, timeout=self._timeout)
+                    response = await self._fetch(url, params)
                     response.raise_for_status()
                     content_type = response.headers.get("content-type", "").lower()
                     if "json" in content_type:

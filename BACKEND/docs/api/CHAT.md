@@ -91,3 +91,20 @@ El historial lo guarda el servidor: no se envía. Para empezar de cero, `convers
 - Tiempo de respuesta: 2–4 s en preguntas y hasta ~10 s cuando se evalúa el caso. Mostrar "escribiendo…".
 
 `/territory` y `/assistant` siguen disponibles sin cambios.
+
+## 7. Nuevo en `chat-1.1` (0.6.0, aditivo)
+
+```jsonc
+{
+  "pending_checks": ["has_mezzanine", "location_type", "accessibility_compliant"], // datos del local sin declarar; NO bloquean case_ready
+  "address_not_found": false,
+  "case_fields": { "surface_m2": { "value": 40, "origin": "chat" }, "has_mezzanine": { "value": false, "origin": "form" } },
+  "changes": [ { "field": "surface_m2", "before": 40, "after": 250, "origin": "chat" } ]
+}
+```
+
+- **Un solo caso.** Lo que la persona dice en el chat y lo que carga en el formulario del expediente ([EXPEDIENTE.md](EXPEDIENTE.md)) escriben los mismos datos. Entre los dos, gana el último valor declarado; el cambio llega en `changes` para resaltarlo en el panel, con su origen (`chat`, `form`, `document`, `system`).
+- **Datos del local.** Frases como "el local no tiene entrepiso", "está en una galería", "es un local a la calle", "es PH", "es accesible" se reconocen sin IA y reevalúan la vía (el caso llega con `case_changed: true`). `pending_checks` lista los que faltan; la IA decide cuándo y cómo preguntarlos.
+- **`case`** trae también `case_requirements` y `variantes[].cost` (contrato `/territory` 1.3).
+- **`GET /chat/{id}`** devuelve además `case_fields`.
+- Con un expediente activo, la IA recibe su resumen (etapas, estados y códigos de observación, sin datos personales) y las preguntas al asistente se anteponen con el paso actual.

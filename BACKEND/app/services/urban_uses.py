@@ -168,6 +168,7 @@ def evaluate_activity(
             "mixtura": mixtura,
             "activity_use_rule_id": raw_rule.get("id"),
             "raw_value": raw_rule.get("raw_value"),
+            "max_surface_m2": float(raw_rule["max_surface_m2"]) if raw_rule.get("max_surface_m2") is not None else None,
             "source_version_id": raw_rule.get("source_version_id"),
             **evaluated,
         })

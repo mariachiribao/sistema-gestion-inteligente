@@ -4,9 +4,10 @@ import Nav from "../../../components/nav/Nav"
 import { QueryAddress } from "../components/QueryAddress"
 import { Banner } from "../components/Banner"
 import { ResultadosHabilitacion } from "../components/ResultadoHabilitacion"
-import { RecorridoViaExpres } from "../components/RecorridoViaExpress"
+import { RecorridoTramite } from "../components/RecorridoTramite"
 import { FuentesOficiales } from "../components/FuentesOficiales"
 import { AsistenteTadia } from "../../chat/AsistenteTadia"
+import { RequisitosCaso } from "../components/RequisitosCaso"
 
 export function QueryStarted() {
     return (
@@ -27,13 +28,17 @@ export function QueryStarted() {
 
                     <section className="flex w-full flex-col gap-6 lg:flex-row lg:items-start lg:gap-4">
                         <section className="w-full min-w-0 lg:w-[60%]">
-                            <RecorridoViaExpres />
+                            <RecorridoTramite />
                         </section>
 
                         <section className="flex w-full min-w-0 flex-col justify-between gap-6 lg:w-[40%]">
                             <AsistenteTadia />
                             <FuentesOficiales />
                         </section>
+                    </section>
+
+                    <section className="w-full min-w-0">
+                        <RequisitosCaso />
                     </section>
 
                     <section className="w-full min-w-0">

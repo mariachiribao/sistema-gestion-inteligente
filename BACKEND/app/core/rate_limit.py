@@ -67,6 +67,8 @@ class SlidingWindowRateLimiter:
             return None
         if path.startswith("/api/v1/assistant"):
             return "assistant"
+        if path.startswith("/api/v1/case-files") or path.endswith("/case-file"):
+            return "case_files"
         if path.startswith("/api/v1/chat"):
             return "chat"
         if path.startswith("/api/v1/territory"):

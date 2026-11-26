@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.rag.prompting import build_case_context
+from app.services.case_requirements import build_case_requirements
+from app.services.procedure_eligibility import PREMISES_FIELDS
 
 COLLECTING = "collecting"
 CASE_READY = "case_ready"
@@ -28,6 +30,15 @@ MISSING_DESCRIPTIONS = {
     MISSING_SURFACE: "Superficie del local en m²: decide si corresponde la vía de trámite indicada (ver condiciones).",
 }
 
+# Datos del local que decide la vía y solo puede declarar la persona (no bloquean `case_ready`).
+PENDING_CHECK_DESCRIPTIONS = {
+    "has_mezzanine": "Si el local tiene entrepiso (la vía exprés no lo admite).",
+    "location_type": "Si el local está en una galería, centro comercial, paseo de compras, mercado, patio gastronómico o estación (la vía exprés no lo admite) o da a la calle.",
+    "accessibility_compliant": "Si el local cumple las condiciones de accesibilidad (la vía exprés las exige).",
+    "sells_excluded_products": "Si se van a vender explosivos, inflamables o medicamentos sin envasar (excluidos de la vía exprés).",
+    "requires_specific_regime": "Si la actividad tiene un régimen específico que la excluya de la vía exprés.",
+}
+
 
 def empty_slots() -> dict[str, Any]:
     return {
@@ -38,7 +49,13 @@ def empty_slots() -> dict[str, Any]:
         "surface_m2": None,
         "street_width_m": None,
         "frontage_m": None,
+        # Datos del local declarados (condiciones de la vía exprés). None = sin declarar.
+        **{name: None for name in PREMISES_FIELDS},
     }
+
+
+def premises_from_slots(slots: dict[str, Any]) -> dict[str, Any]:
+    return {name: slots[name] for name in PREMISES_FIELDS if slots.get(name) is not None}
 
 
 @dataclass
@@ -59,6 +76,7 @@ class ChatState:
     options: list[ChatOption] = field(default_factory=list)
     address_not_found: bool = False
     case_context: dict[str, Any] | None = None
+    pending_checks: list[str] = field(default_factory=list)
 
     @property
     def option_ids(self) -> set[str]:
@@ -115,10 +133,19 @@ def compute_state(
     if ready and slots.get("surface_m2") is None and surface_decides_procedure(case):
         missing.append(MISSING_SURFACE)
 
+    pending_checks: list[str] = []
+    if ready:
+        requirements = build_case_requirements(case or {}) or {}
+        pending_checks = [
+            p["field"] for p in requirements.get("pending") or []
+            if p["field"] in PENDING_CHECK_DESCRIPTIONS and slots.get(p["field"]) is None
+        ]
+
     return ChatState(
         state=CASE_READY if ready else COLLECTING,
         missing=missing,
         options=list(options or []) if MISSING_ACTIVITY_CHOICE in missing or MISSING_ACTIVITY in missing else [],
         address_not_found=bool(slots.get("address_error")),
         case_context=build_case_context(case) if case else None,
+        pending_checks=pending_checks,
     )

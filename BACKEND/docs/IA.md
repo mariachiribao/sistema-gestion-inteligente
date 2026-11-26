@@ -33,6 +33,7 @@ Variables → [OPERACION.md §2](OPERACION.md#2-configuración-variables-de-ento
 3. Sin autenticación, quien tenga un `query_run_id` puede preguntar sobre esa consulta (R10). Importa antes de abrir al público.
 4. Sin política de retención de las preguntas (R9). Importa antes de abrir al público.
 5. El tope diario cuenta solo las respuestas del asistente, no las del intérprete, que usa la misma cuota (R1). Importa si se activa el intérprete con mucho tráfico.
+6. **0.6.0, lectura de documentos del expediente simulado:** `generate_json(attachments=[Attachment(mime, bytes)])` (Gemini `Part.from_bytes`), con el modelo de extracción y el de respaldo. Solo archivos del kit de muestra; caché por sha256 en `document_extractions` (una lectura por archivo, para siempre). Cada lectura nueva cuenta en el tope diario de su modelo (`count_calls_today_by_model` suma `document_extractions`). Una demo completa usa ~15–20 turnos de chat + 0–4 lecturas (0 con el kit ya leído): con los topes de 200 + 100 alcanzan ~12–15 demos por día. Antes de una demo, `python -m scripts.eval_extraction --persist` deja todo el kit en caché en la base. La IA lee; no aprueba ni rechaza (ver [EXPEDIENTE.md](api/EXPEDIENTE.md)).
 6. Más de 10 fragmentos por pregunta requiere configurar `hnsw.ef_search` en la base (R13).
 
 ## 1. Principio

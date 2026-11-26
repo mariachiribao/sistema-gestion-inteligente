@@ -23,14 +23,19 @@ from app.integrations.usig import USIGClient
 from app.rag.assistant import AssistantService
 from app.repositories.activity import ActivityRepository
 from app.repositories.activity_tramite_mappings import ActivityTramiteMappingRepository
+from app.repositories.conversations import ConversationRepository
+from app.repositories.document_extractions import DocumentExtractionRepository
 from app.repositories.queries import QueryRepository
 from app.repositories.rag import RagRepository
 from app.repositories.sources import SourceRepository
 from app.repositories.territory import TerritoryRepository
 from app.repositories.urban_uses import UrbanUseRuleRepository
+from app.services.case_file import CaseFileService
 from app.services.chat import ChatService
+from app.services.document_extraction import DocumentExtractionService
 from app.services.geocoding import GeocodingService
 from app.services.input_interpreter import InputInterpreterService
+from app.services.llm_budget import LLMBudget
 from app.services.procedures import ProcedureService
 from app.services.territory import TerritoryService
 from app.services.territory_flow import TerritoryFlowService
@@ -118,6 +123,17 @@ async def lifespan(app: FastAPI):
             territory_flow=app.state.territory_flow_service,
             assistant=app.state.assistant_service,
             activities=activity_repository,
+        )
+        extractions_repo = DocumentExtractionRepository()
+        app.state.case_file_service = CaseFileService(
+            settings,
+            chat=app.state.chat_service,
+            extraction=DocumentExtractionService(
+                settings, llm, repository=extractions_repo,
+                budget=LLMBudget(settings, conversations=ConversationRepository()),
+            ),
+            extractions_repo=extractions_repo,
+            geocoding=app.state.geocoding_service,
         )
 
         yield
@@ -233,6 +249,7 @@ rate_limiter = SlidingWindowRateLimiter(
         "territory": settings.rate_limit_territory_per_minute,
         "assistant": settings.rate_limit_assistant_per_minute,
         "chat": settings.rate_limit_chat_per_minute,
+        "case_files": settings.rate_limit_case_files_per_minute,
     },
     default_per_minute=settings.rate_limit_default_per_minute,
     trusted_proxy_hops=settings.trusted_proxy_hops,
@@ -275,6 +292,16 @@ async def security_and_request_context(
         )
 
     request.state.request_id = request_id
+
+    # Carga de documentos del expediente: se corta antes de leer el cuerpo si declara más del límite
+    # (el resto de las rutas solo recibe JSON chico con max_length por campo).
+    if request.method == "POST" and request.url.path.endswith("/documents"):
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > settings.case_file_max_upload_bytes + 64 * 1024:
+            return JSONResponse(
+                status_code=413,
+                content=_error_payload(request, "FILE_TOO_LARGE", "El archivo supera el tamaño permitido (4 MB)."),
+            )
 
     limiter = getattr(request.app.state, "rate_limiter", None)
     if settings.rate_limit_enabled and limiter is not None:

@@ -21,6 +21,14 @@ El backend corre en **staging** (Render Free) para el equipo y las demos. **No h
 - Swagger/ReDoc deshabilitados por defecto (`DOCS_ENABLED=false`); `/ready` no expone el esquema en producción; `/queries` retirado (410).
 - Semáforos y timeouts para USIG y la IA; reintentos limitados solo ante errores transitorios.
 
+**Expediente simulado (0.6.0)** — [EXPEDIENTE.md](EXPEDIENTE.md)
+- Token propio por expediente (`X-SGI-Case-Token`): 32 bytes aleatorios, entregado una sola vez, guardado como sha256 y comparado en tiempo constante. El `conversation_id` solo no da acceso a los datos del titular (mitiga R10 para el expediente; el chat sigue sin autenticación).
+- **Solo documentos del kit de muestra** (`CASE_FILES_KIT_ONLY=true`, lista blanca por sha256): ningún documento real llega a Gemini (plan gratuito) ni a la base. La UI avisa "No subas documentos reales".
+- Los archivos se procesan en memoria y se descartan; límite de 4 MB (413 antes de leer el cuerpo), tipo por *magic bytes* (PDF/PNG/JPG).
+- Vencimiento a las 72 h sin actividad, purga perezosa y `scripts/cleanup_cache.py`; `DELETE` borra al instante.
+- El chat recibe solo el resumen del expediente (etapas, estados, códigos de regla y fuentes), sin nombre, DNI, CUIT, direcciones ni contenido de documentos (test `test_summary_for_the_chat_has_no_personal_data`).
+- Logs de la extracción sin contenido: solo modelo, tipo MIME, tamaño y latencia.
+
 **Base de datos (Supabase)**
 - RLS habilitado en las 27 tablas de `public`, sin políticas: `anon` y `authenticated` no ven filas.
 - `anon`/`authenticated` **sin ningún privilegio** sobre tablas, secuencias y funciones de `public`, ni en los objetos futuros creados por `postgres` (migración `20261118100000_security_hardening`). `TRUNCATE`, que RLS no cubre, también quedó revocado.

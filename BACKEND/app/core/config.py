@@ -104,6 +104,14 @@ class Settings(BaseSettings):
     ai_backup_daily_limit: int = 100
     # Chat conversacional (POST /api/v1/chat). Los topes diarios cuentan también sus llamadas al LLM.
     chat_enabled: bool = True
+    # Expediente simulado (tramitación asistida exprés 1.5.3). Ver docs/api/EXPEDIENTE.md.
+    case_files_enabled: bool = True
+    case_file_ttl_hours: int = 72          # vencimiento deslizante desde la última actividad
+    case_file_max_upload_bytes: int = 4 * 1024 * 1024
+    # Solo archivos del kit de muestra (lista blanca por sha256). Desactivarlo enviaría documentos
+    # arbitrarios a Gemini (plan gratuito): solo para pruebas locales del equipo.
+    case_files_kit_only: bool = True
+    ai_extraction_timeout_seconds: float = 30.0
 
     # Rate limiting (en memoria, por proceso; ver app/core/rate_limit.py)
     rate_limit_enabled: bool = True
@@ -111,6 +119,7 @@ class Settings(BaseSettings):
     rate_limit_territory_per_minute: int = 30
     rate_limit_assistant_per_minute: int = 10
     rate_limit_chat_per_minute: int = 20
+    rate_limit_case_files_per_minute: int = 30
     # Cantidad de proxies confiables delante de la API (0 = usar la IP de la conexión).
     trusted_proxy_hops: int = 0
     # Secreto compartido con el servidor del frontend (server actions en Cloudflare). Con él,
@@ -168,6 +177,9 @@ class Settings(BaseSettings):
         "rate_limit_territory_per_minute",
         "rate_limit_assistant_per_minute",
         "rate_limit_chat_per_minute",
+        "rate_limit_case_files_per_minute",
+        "case_file_ttl_hours",
+        "case_file_max_upload_bytes",
     )
     @classmethod
     def validate_positive_ints(cls, value: int) -> int:
@@ -181,6 +193,7 @@ class Settings(BaseSettings):
         "ai_timeout_seconds",
         "ai_chat_timeout_seconds",
         "ai_input_interpreter_timeout_seconds",
+        "ai_extraction_timeout_seconds",
     )
     @classmethod
     def validate_positive_floats(cls, value: float) -> float:

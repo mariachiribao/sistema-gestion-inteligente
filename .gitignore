@@ -4,3 +4,29 @@
 /.mcp.json
 # Datasets pesados descargados a mano (no entran en GitHub: >100 MB). Ver BACKEND/docs/OPERACION.md §3.3b
 /DATA/parcelas_catastrales/
+
+# Herramientas locales (asistentes, editores, sistema operativo)
+/.claude/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Entornos y secretos (también en BACKEND/ y FRONTEND/app/)
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Artefactos de Python, Node y pruebas
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+node_modules/
+*.log
+test-results/
+playwright-report/
+
+# Respaldos de la base: siempre fuera del repositorio (ver BACKEND/docs/OPERACION.md §4)
+*.dump
+/backups/

@@ -1,0 +1,51 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 1258 >>
+stream
+q 0.85 g BT /F1 22 Tf 0.7071 0.7071 -0.7071 0.7071 90 160 Tm (MUESTRA FICTICIA - SIN VALIDEZ - SOLO PARA EL SIMULADOR TADiA) Tj ET Q
+q 0.9 0.2 0.2 rg 40 790 515 22 re f Q
+BT /F2 11 Tf 1 1 1 rg 48 797 Td (MUESTRA FICTICIA - documento de prueba, no es un documento real) Tj ET
+BT /F2 16 Tf 0 0 0 rg 40 755 Td (Contrato de locación \(muestra\)) Tj ET
+BT /F2 11 Tf 0 0 0 rg 40 725 Td (Contrato de locación comercial \(muestra\)) Tj ET
+BT /F1 11 Tf 0 0 0 rg 40 707 Td () Tj ET
+BT /F1 11 Tf 0 0 0 rg 40 697 Td (Locador: INMOBILIARIA FICTICIA S.A.) Tj ET
+BT /F1 11 Tf 0 0 0 rg 40 679 Td (Locataria: MARÍA EJEMPLO MUESTRA, DNI 11.111.111) Tj ET
+BT /F1 11 Tf 0 0 0 rg 40 661 Td (Inmueble: local comercial ubicado en Av. Corrientes 2650, Ciudad Autónoma de Buenos Aires.) Tj ET
+BT /F1 11 Tf 0 0 0 rg 40 643 Td (Superficie cubierta del local: 40 m2.) Tj ET
+BT /F1 11 Tf 0 0 0 rg 40 625 Td (Destino: comercio de venta de café y alimentos para llevar.) Tj ET
+BT /F1 11 Tf 0 0 0 rg 40 607 Td (Plazo: desde el 01/10/2026 hasta el 30/09/2029.) Tj ET
+BT /F1 11 Tf 0 0 0 rg 40 589 Td () Tj ET
+BT /F1 11 Tf 0 0 0 rg 40 579 Td (Firmas: \(firmas de muestra\)) Tj ET
+BT /F1 8 Tf 0.4 0.4 0.4 rg 40 40 Td (Generado por scripts/build_sample_kit.py \(TADiA\). Datos inventados.) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000354 00000 n 
+0000000456 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1766
+%%EOF

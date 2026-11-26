@@ -341,3 +341,21 @@ def test_quota_pauses_the_model_so_next_calls_fail_fast_and_chain_skips_it():
     result = run(provider.generate_text(system="s", messages=[ChatMessage("user", "q")]))
     assert result.model == "m2" and [c["model"] for c in models.generate_calls] == ["chat-m", "m2", "m2"]
     assert result.attempts[0].outcome == "quota"
+
+
+def test_generate_json_with_attachment_sends_bytes_and_logs_no_content(caplog):
+    from app.integrations.ai.base import Attachment
+
+    provider, models = make_provider()
+    models.generate_responses.append(text_response('{"actividad": "cafetería"}'))
+    secret = b"%PDF-1.4 contenido secreto del documento"
+    with caplog.at_level(logging.INFO, logger="app.integrations.ai.gemini"):
+        result = run(provider.generate_json(system="s", user="extraé los datos", schema=Extract,
+                                            attachments=[Attachment("application/pdf", secret)]))
+    assert result == Extract(actividad="cafetería")
+    parts = models.generate_calls[0]["contents"]
+    assert parts[0].inline_data.data == secret and parts[0].inline_data.mime_type == "application/pdf"
+    assert parts[-1].text == "extraé los datos"
+    joined = " ".join(record.getMessage() for record in caplog.records)
+    assert "contenido secreto" not in joined and "application/pdf" in joined
+    assert "contenido secreto" not in repr(Attachment("application/pdf", secret))

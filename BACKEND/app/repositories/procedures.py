@@ -119,6 +119,7 @@ class ProcedureRepository:
             }
             if not procedures and mapping_required <= mapping_columns and _DETAIL_COLUMNS["procedure_variants"] <= variant_columns:
                 description_expr = "p.description" if "description" in schema["procedures"] else "NULL::text"
+                mapped_cost_expr = "pv.cost" if "cost" in variant_columns else "NULL::jsonb"
                 await cur.execute(
                     f"""
                     WITH selected_mapping AS (
@@ -157,7 +158,8 @@ class ProcedureRepository:
                            pv.code, pv.name, pv.description, pv.conditions,
                            pv.immediate_start_allowed, pv.prior_inspection_required,
                            pv.validity_years, pv.source_version_id,
-                           c.mapping_source_version_id, c.mapping_status, c.candidate_procedure_type_code
+                           c.mapping_source_version_id, c.mapping_status, c.candidate_procedure_type_code,
+                           {mapped_cost_expr} AS cost
                     FROM candidate_codes c
                     JOIN public.procedure_variants pv ON pv.code = c.variant_code AND {variant_active_filter}
                     JOIN public.source_versions vsv ON vsv.id = pv.source_version_id
@@ -195,6 +197,7 @@ class ProcedureRepository:
                         "conditions": row[10] or {}, "immediate_start_allowed": row[11],
                         "prior_inspection_required": row[12], "validity_years": row[13],
                         "source_version_id": row[14],
+                        "cost": row[18] or None,
                     })
                 procedures = list(by_procedure.values())
 
@@ -212,11 +215,13 @@ class ProcedureRepository:
 
             procedure_ids = [item["id"] for item in procedures]
             if "procedure_variants" not in missing_detail_tables:
+                # Costo del trámite (migración 20261125100000): opcional para no romper bases sin ella.
+                cost_expr = "pv.cost" if "cost" in schema.get("procedure_variants", set()) else "NULL::jsonb"
                 await cur.execute(
                     f"""
                     SELECT pv.procedure_id, pv.code, pv.name, pv.description, pv.conditions,
                            pv.immediate_start_allowed, pv.prior_inspection_required,
-                           pv.validity_years, pv.source_version_id
+                           pv.validity_years, pv.source_version_id, {cost_expr} AS cost
                     FROM public.procedure_variants pv
                     JOIN public.source_versions sv ON sv.id = pv.source_version_id
                     WHERE pv.procedure_id = ANY(%s) AND {variant_active_filter}
@@ -239,6 +244,8 @@ class ProcedureRepository:
                         "conditions": row[4] or {}, "immediate_start_allowed": row[5],
                         "prior_inspection_required": row[6], "validity_years": row[7],
                         "source_version_id": row[8],
+                        # Costo con su fuente; None = el sistema no tiene el dato (consultar la fuente oficial).
+                        "cost": row[9] or None,
                     })
 
             requirements: list[tuple] = []

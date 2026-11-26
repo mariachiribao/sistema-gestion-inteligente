@@ -33,6 +33,7 @@ from app.integrations.ai.base import (
     AIOutputError,
     AIProviderError,
     AIQuotaError,
+    Attachment,
     ChatMessage,
     EmbeddingInput,
     LLMResult,
@@ -314,8 +315,18 @@ class GeminiProvider:
         model: str | None = None,
         timeout_seconds: float | None = None,
         max_retries: int | None = None,
+        attachments: list[Attachment] | None = None,
     ) -> ModelT:
         model = model or self.extract_model
+        contents: Any = user
+        if attachments:
+            # Archivo(s) + instrucción. El contenido no se loguea (solo tipo y tamaño).
+            contents = [
+                *(types.Part.from_bytes(data=a.data, mime_type=a.mime_type) for a in attachments),
+                types.Part.from_text(text=user),
+            ]
+            logger.info("gemini generate_json attachments=%s",
+                        [(a.mime_type, len(a.data)) for a in attachments])
         config = types.GenerateContentConfig(
             system_instruction=system,
             response_mime_type="application/json",
@@ -325,7 +336,7 @@ class GeminiProvider:
         )
         response = await self._call(
             "generate_json", model, self._chat_semaphore,
-            lambda: self._client.aio.models.generate_content(model=model, contents=user, config=config),
+            lambda: self._client.aio.models.generate_content(model=model, contents=contents, config=config),
             timeout_seconds or self.timeout_seconds,
             max_retries=max_retries,
             # Sin reintentos pedidos (chat con modelo de respaldo): un timeout pasa al siguiente modelo.

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react"
 import type { Map as MapLibreMap, Popup, GeoJSONSource, AddLayerObject } from "maplibre-gl"
 import * as maplibregl from "maplibre-gl"
 import type { AnalysisLayers } from "../types"
-import { createOrientedBoxPolygon, getAnalysisCameraConfig } from "../Utils/map"
+import { getAnalysisCameraConfig } from "../Utils/map"
 
 const PARCELA_LAYER_IDS = [
   "analysis-parcela-fill",
@@ -59,7 +59,7 @@ export function useAnalysisLayers(
     territory?.plancheta ??
     territory?.parcel?.smp ??
     territoryData?.location?.smp ??
-    "12"
+    "Sin dato"
 
   const direccion =
     territoryData?.location?.address_input ??
@@ -72,8 +72,8 @@ export function useAnalysisLayers(
   const mixturaUso =
     territory?.mixturaUso ??
     (Array.isArray(mixturasArr) && mixturasArr.length > 0
-      ? `Área de Alta Mixtura de Usos del Suelo ${mixturasArr.join(", ")}`
-      : "Área de Alta Mixtura de Usos del Suelo 4")
+      ? `Mixtura de usos ${mixturasArr.join(", ")}`
+      : "Mixtura sin dato")
 
   const mixturaResumen =
     typeof mixturaUso === "string" ? mixturaUso.split(":")[0] : String(mixturaUso)
@@ -82,17 +82,22 @@ export function useAnalysisLayers(
     territory?.rubroCodigo ??
     territoryData?.activity?.code ??
     territoryData?.procedure_type_mapping?.activity_code ??
-    "1.5"
+    "Sin rubro elegido"
 
   const rubroNombre =
     territoryData?.activity?.name ??
     territoryData?.procedure_type_mapping?.catalog_activity_name ??
-    "Alimentación general y gastronomía"
+    ""
 
-  const esCompatible =
-    territoryData?.compatibility?.status != null
-      ? territoryData.compatibility.status === "compatible"
-      : (territory?.actividadCompatible ?? true)
+  // Estado tal como lo evaluó el backend. Sin evaluación no se presume compatible.
+  const ESTADOS: Record<string, string> = {
+    compatible: "Uso permitido (no es una aprobación)",
+    conditional: "Uso permitido con condiciones",
+    council_review: "Requiere evaluación del Consejo",
+    not_compatible: "Uso no permitido con los datos informados",
+    insufficient_data: "Sin datos suficientes para evaluar",
+  }
+  const estadoUso = ESTADOS[territoryData?.compatibility?.status ?? ""] ?? "Sin evaluar"
 
   useEffect(() => {
     if (!enabled || !map || !analysisLayers) return
@@ -110,24 +115,32 @@ export function useAnalysisLayers(
       const cuVisibility = currentLayers.codigoUrbanistico ? "visible" : "none"
       const parcelaVisibility = currentLayers.parcela ? "visible" : "none"
 
+      const customParcelGeometry = territory?.parcel?.geometry
+      const realParcelGeometry =
+        customParcelGeometry &&
+        (customParcelGeometry.type === "Polygon" || customParcelGeometry.type === "MultiPolygon")
+          ? customParcelGeometry
+          : null
+
       // 1. Código Urbanístico
+      // El backend no publica el polígono del área de mixtura: la información del Código
+      // Urbanístico se muestra sobre la parcela oficial y, sin ella, no se dibuja una zona inventada.
       const cuGeoJson: GeoJSON.FeatureCollection = {
         type: "FeatureCollection",
-        features: [
-          {
-            type: "Feature",
-            properties: {
-              title: "Código Urbanístico",
-              mixtura: mixturaResumen,
-              rubro: `${rubroCodigo} · ${rubroNombre}`,
-              compatible: esCompatible ? "Compatible" : "A verificar",
-            },
-            geometry: {
-              type: "Polygon",
-              coordinates: [createOrientedBoxPolygon(lng, lat, 130, 130, -18)],
-            },
-          },
-        ],
+        features: realParcelGeometry
+          ? [
+              {
+                type: "Feature",
+                properties: {
+                  title: "Código Urbanístico",
+                  mixtura: mixturaResumen,
+                  rubro: rubroNombre ? `${rubroCodigo} · ${rubroNombre}` : rubroCodigo,
+                  compatible: estadoUso,
+                },
+                geometry: realParcelGeometry as GeoJSON.Geometry,
+              },
+            ]
+          : [],
       }
 
       upsertGeoJsonSource(map, "analysis-cu-source", cuGeoJson)
@@ -185,32 +198,20 @@ export function useAnalysisLayers(
         cuVisibility
       )
 
-      // 2. Parcela
-      const customParcelGeometry = territory?.parcel?.geometry
-      const parcelGeometry: GeoJSON.Geometry =
-        customParcelGeometry &&
-        (customParcelGeometry.type === "Polygon" ||
-          customParcelGeometry.type === "MultiPolygon")
-          ? customParcelGeometry
-          : {
-              type: "Polygon",
-              coordinates: [createOrientedBoxPolygon(lng, lat, 12, 22, -18)],
-            }
-
+      // 2. Parcela: solo el polígono oficial (include_geometry). Sin él, solo el marcador
+      // (COMUNICADO §10: no presentar un rectángulo genérico como "Parcela").
       const parcelaGeoJson: GeoJSON.FeatureCollection = {
         type: "FeatureCollection",
-        features: [
+        features: !realParcelGeometry ? [] : [
           {
             type: "Feature",
             properties: {
               label: `Parcela · Plancheta ${plancheta}`,
               direccion,
               plancheta: String(plancheta),
-              estado: esCompatible
-                ? "Ubicación compatible"
-                : "Ubicación a verificar",
+              estado: estadoUso,
             },
-            geometry: parcelGeometry,
+            geometry: realParcelGeometry as GeoJSON.Geometry,
           },
         ],
       }
@@ -287,7 +288,7 @@ export function useAnalysisLayers(
               <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #0d9488; margin-bottom: 2px;">Capa: Parcela</div>
               <strong style="font-size: 14px;">${props.direccion || "Parcela seleccionada"}</strong>
               <div style="margin-top: 4px;"><b>Plancheta / SMP:</b> ${props.plancheta || "-"}</div>
-              <div><b>Estado:</b> ${props.estado || "Compatible"}</div>
+              <div><b>Estado:</b> ${props.estado || "Sin evaluar"}</div>
             </div>`
           )
         })
@@ -309,7 +310,7 @@ export function useAnalysisLayers(
               <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #4f46e5; margin-bottom: 2px;">Capa: Código Urbanístico</div>
               <strong style="font-size: 14px;">${props.mixtura || "Zonificación CABA"}</strong>
               <div style="margin-top: 4px;"><b>Rubro:</b> ${props.rubro || "-"}</div>
-              <div><b>Condición:</b> ${props.compatible || "Compatible"}</div>
+              <div><b>Condición:</b> ${props.compatible || "Sin evaluar"}</div>
             </div>`
           )
         })
@@ -340,7 +341,7 @@ export function useAnalysisLayers(
     mixturaResumen,
     rubroCodigo,
     rubroNombre,
-    esCompatible,
+    estadoUso,
   ])
 
   useEffect(() => {

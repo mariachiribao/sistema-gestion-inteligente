@@ -12,10 +12,11 @@ from app.repositories.activity import ActivityRepository
 from app.repositories.activity_tramite_mappings import ActivityTramiteMappingRepository
 from app.repositories.queries import QueryRepository
 from app.repositories.sources import SourceRepository
+from app.services.case_requirements import build_case_requirements
 from app.services.geocoding import GeocodingService
 from app.services.initial_query import build_request_context, extract_address, extract_surface_m2
 from app.services.input_interpreter import InputInterpreterError, InputInterpreterService
-from app.services.procedure_eligibility import annotate_procedures
+from app.services.procedure_eligibility import annotate_procedures, normalize_premises
 from app.services.procedures import ProcedureService
 from app.services.territory import TerritoryService
 from app.services.urban_evaluation import UrbanEvaluationService
@@ -85,8 +86,10 @@ class TerritoryFlowService:
         surface_m2: float | None = None,
         street_width_m: float | None = None,
         frontage_m: float | None = None,
+        premises: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         question = (query or "").strip()
+        premises = normalize_premises(premises)
         explicit_activity = (activity_input or "").strip()
         input_warnings: list[str] = []
         input_stage: dict[str, Any] = {
@@ -341,7 +344,7 @@ class TerritoryFlowService:
         activity = activity_resolution.get("activity")
         now = datetime.now(timezone.utc).isoformat()
         base = {
-            "contract_version": "1.2",
+            "contract_version": "1.3",
             "request_id": str(request_id),
             "generated_at": now,
             "query": {
@@ -364,6 +367,7 @@ class TerritoryFlowService:
                     "surface_m2": surface_m2,
                     "street_width_m": street_width_m,
                     "frontage_m": frontage_m,
+                    "premises": premises,
                     "include_geometry": include_geometry,
                     "extracted_by_pattern": pattern_parameter_fields,
                     "extracted_by_ai": ai_parameter_fields,
@@ -391,6 +395,7 @@ class TerritoryFlowService:
             "compatibility": None,
             "procedure_type_mapping": None,
             "procedures": {"status": "not_loaded", "items": []},
+            "case_requirements": None,
             "sources": [],
             "warnings": list(input_warnings),
         }
@@ -587,7 +592,10 @@ class TerritoryFlowService:
             if compatibility.get("status") == "insufficient_data":
                 base["warnings"].append("URBAN_COMPATIBILITY_INSUFFICIENT_DATA")
             # Condiciones de la variante de trámite (p. ej. exprés ≤ 200 m², edificio no catalogado).
-            base["warnings"].extend(annotate_procedures(procedures, surface_m2=surface_m2, urban_rule=urban_rule))
+            base["warnings"].extend(annotate_procedures(
+                procedures, surface_m2=surface_m2, urban_rule=urban_rule,
+                premises=premises, compatibility=compatibility,
+            ))
             variant_not_eligible = [
                 variant for procedure in procedures for variant in procedure.get("variantes") or []
                 if (variant.get("eligibility") or {}).get("status") == "not_eligible"
@@ -642,6 +650,8 @@ class TerritoryFlowService:
                     if item.get("source_version_id") is not None
                 )
             base["sources"] = await self.sources.get_versions(all_source_ids)
+        # Requisitos y documentación agrupados para el panel (contrato 1.3, aditivo).
+        base["case_requirements"] = build_case_requirements(base)
         # Mantener advertencias estables sin duplicados y orden de aparición.
         base["warnings"] = list(dict.fromkeys(base["warnings"]))
         base["metadata"] = {

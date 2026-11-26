@@ -31,7 +31,9 @@ Variables del frontend: `NEXT_PUBLIC_SGI_API_BASE_URL` (Next.js) o `VITE_SGI_API
 | `GET` | `/api/v1/context/parcel/{smp}` | Contexto territorial por SMP (recargar el panel sin geocodificar) | 120 |
 | `GET` | `/api/v1/activities/{activity_id}/procedures` | Clasificación Anexo II y detalle de trámites de un rubro | 120 |
 | `POST` | `/api/v1/assistant` | Preguntas de seguimiento con fuentes citadas (§4) | 10 |
-| `POST` | `/api/v1/chat` | **En desarrollo (0.5.0):** chat conversacional que reúne `/territory` y `/assistant` → [CHAT.md](CHAT.md) | — |
+| `POST` | `/api/v1/chat` | Chat conversacional que reúne `/territory` y `/assistant` (chat-1.1) → [CHAT.md](CHAT.md) | 20 |
+| `GET` | `/api/v1/flows/ddrr_expres_1_5_3` | Recorrido del trámite exprés (18 pasos con fuente, costo, documentos) | 120 |
+| `POST`/`GET`/`PATCH`/`DELETE` | `/api/v1/chat/{id}/case-file`, `/api/v1/case-files/{id}[/documents\|/submit]` | Expediente simulado (0.6.0) → [EXPEDIENTE.md](EXPEDIENTE.md) | 30 |
 
 Compatibilidad, no usar en el frontend nuevo (`deprecated`): `POST /api/v1/geocoding`, `GET /api/v1/territory?smp=|latitude=&longitude=`, `POST /api/v1/territory/evaluate`. **Retirado:** `POST /api/v1/queries` → `410 ENDPOINT_RETIRED`.
 
@@ -62,6 +64,8 @@ Compatibilidad, no usar en el frontend nuevo (`deprecated`): `POST /api/v1/geoco
 
 Al menos uno de `activity`, `activity_code`, `address` o `query`; si no, `422 INPUT_REQUIRED`. Los campos desconocidos se ignoran, pero conviene enviar solo los documentados.
 
+**Nuevo en 1.3 (0.6.0, opcional):** `premises` con los datos del local que declara la persona (`has_mezzanine`, `location_type` = `ninguna` | `galeria` | `centro_comercial` | `paseo_compras` | `mercado` | `patio_gastronomico` | `estacion_subte` | `estacion_tren` | `aeropuerto` | `complejo_comercial`, `accessibility_compliant`, `sells_excluded_products`, `requires_specific_regime`, `is_ph`). Con el dato, la condición de la vía deja de ser `self_check` y pasa a `met`/`not_met` con `origin: "declared"`.
+
 ### Response (estructura; ver ejemplos completos en `api/`)
 
 | Bloque | Contenido |
@@ -75,6 +79,8 @@ Al menos uno de `activity`, `activity_code`, `address` o `query`; si no, `422 IN
 | `compatibility` | `status` (`compatible`, `conditional`, `council_review`, `not_compatible`, `insufficient_data`), `evaluations` por mixtura con `raw_value`, `notes`, `inputs`, `basis`, `activity_confirmation_required`. |
 | `procedure_type_mapping` | Clasificación Anexo II: `procedure_type_code`/`label`, `status` (`confirmed`, condicional, sin correspondencia), página y fuente. |
 | `procedures` | `status` (`available`, `partial`, `not_loaded`) e `items` con `requisitos`, `documentos`, `pasos`, `variantes` (cada uno con `conditional` y `source_version_id`). Cada variante con condiciones trae `eligibility`: `status` (`not_eligible`, `needs_review`, `no_blocking_condition_found`) y `checks[]` (`condition`, `status`: `met`, `not_met`, `unknown`, `needs_review`, `self_check`; `detail`). El backend verifica la superficie, el edificio catalogado y los distritos especiales. Lo que no puede conocer (entrepiso, accesibilidad, tipo de ubicación) viene como `self_check`, para que la persona lo confirme. |
+| `procedures` (1.3) | Cada variante trae además `cost` (`{kind, label, basis, source_version_id}` o `null` si no hay dato) y, si el Cuadro de Usos 3.3 es más estricto que la vía, el check `surface_max_effective_m2` (con `limit_m2`). |
+| `case_requirements` (1.3) | Requisitos y documentación agrupados: `required` (necesarios, con estado `required`/`met`/`not_met`/`missing_data`/`needs_review`), `conditional` (siempre "si corresponde"), `self_check` ("verificá vos"), `pending` (`{field, unlocks[]}`: qué dato desbloquea cada ítem) y `cost`. `null` si no hay trámite cargado. |
 | `sources` | Versiones de fuente usadas: `code`, `name`, `publisher`, `version`, `status`, `url`, `published_at`, `checksum_sha256`. |
 | `warnings` | Códigos de máquina (§5). |
 | `next_action` | Texto con el siguiente paso cuando falta algo (confirmación, dirección). |

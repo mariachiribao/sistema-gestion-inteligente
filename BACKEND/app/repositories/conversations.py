@@ -22,13 +22,108 @@ class ConversationRepository:
     async def get(self, conversation_id: uuid.UUID) -> dict[str, Any] | None:
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
-                "SELECT id, slots, pending, current_case_run_id FROM public.conversations WHERE id = %s",
+                """
+                SELECT id, slots, pending, current_case_run_id,
+                       CASE WHEN expires_at > now() THEN case_file -> 'summary' END
+                FROM public.conversations WHERE id = %s
+                """,
                 (conversation_id,),
             )
             row = await cur.fetchone()
         if row is None:
             return None
-        return {"id": row[0], "slots": row[1] or {}, "pending": row[2] or {}, "current_case_run_id": row[3]}
+        return {"id": row[0], "slots": row[1] or {}, "pending": row[2] or {}, "current_case_run_id": row[3],
+                # Resumen del expediente para el chat: solo etapas, estados y códigos (sin datos personales).
+                "case_file_summary": row[4]}
+
+    # ------------------------------------------------------------------ expediente simulado
+    async def get_case_file(self, conversation_id: uuid.UUID) -> dict[str, Any] | None:
+        async with connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                SELECT id, slots, pending, current_case_run_id, case_file, case_token_hash, flow_version,
+                       expires_at, expires_at <= now()
+                FROM public.conversations WHERE id = %s
+                """,
+                (conversation_id,),
+            )
+            row = await cur.fetchone()
+        if row is None:
+            return None
+        return {
+            "id": row[0], "slots": row[1] or {}, "pending": row[2] or {}, "current_case_run_id": row[3],
+            "case_file": row[4], "case_token_hash": row[5], "flow_version": row[6], "expires_at": row[7],
+            "expired": bool(row[8]),
+        }
+
+    async def save_case_file(
+        self,
+        conversation_id: uuid.UUID,
+        *,
+        case_file: dict[str, Any],
+        ttl_hours: int,
+        token_hash: str | None = None,
+        flow_version: str | None = None,
+    ) -> None:
+        """Guarda el expediente y extiende su vencimiento (72 h deslizantes)."""
+        async with connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                UPDATE public.conversations
+                SET case_file = %(case_file)s,
+                    case_token_hash = COALESCE(%(token_hash)s, case_token_hash),
+                    flow_version = COALESCE(%(flow_version)s, flow_version),
+                    expires_at = now() + make_interval(hours => %(ttl)s),
+                    updated_at = now()
+                WHERE id = %(cid)s
+                """,
+                {"case_file": Jsonb(case_file), "token_hash": token_hash, "flow_version": flow_version,
+                 "ttl": int(ttl_hours), "cid": conversation_id},
+            )
+            await conn.commit()
+
+    async def save_slots(self, conversation_id: uuid.UUID, slots: dict[str, Any]) -> None:
+        async with connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE public.conversations SET slots = %s, updated_at = now() WHERE id = %s",
+                (Jsonb(slots), conversation_id),
+            )
+            await conn.commit()
+
+    async def clear_case_file(self, conversation_id: uuid.UUID) -> None:
+        """Cierra el expediente: borra sus datos (titular, documentos, token)."""
+        async with connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                UPDATE public.conversations
+                SET case_file = NULL, case_token_hash = NULL, flow_version = NULL, expires_at = NULL,
+                    updated_at = now()
+                WHERE id = %s
+                """,
+                (conversation_id,),
+            )
+            await conn.commit()
+
+    async def purge_expired_case_files(self, limit: int = 50) -> int:
+        """Purga perezosa (Render Free no tiene cron): borra expedientes vencidos en lotes."""
+        async with connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                WITH expired AS (
+                    SELECT id FROM public.conversations
+                    WHERE expires_at IS NOT NULL AND expires_at <= now()
+                    ORDER BY expires_at LIMIT %s
+                    FOR UPDATE SKIP LOCKED
+                )
+                UPDATE public.conversations c
+                SET case_file = NULL, case_token_hash = NULL, flow_version = NULL, expires_at = NULL
+                FROM expired WHERE c.id = expired.id
+                """,
+                (max(1, limit),),
+            )
+            count = cur.rowcount or 0
+            await conn.commit()
+        return count
 
     async def get_case(self, query_run_id: uuid.UUID) -> dict[str, Any] | None:
         """Respuesta de /territory guardada para la conversación."""
@@ -142,10 +237,11 @@ class ConversationRepository:
         ]
 
     async def count_calls_today_by_model(self, models: list[str]) -> dict[str, int]:
-        """Llamadas al LLM de hoy por modelo, chat + asistente, en una sola consulta.
+        """Llamadas al LLM de hoy por modelo, chat + asistente + extracciones, en una sola consulta.
 
         Desde la medianoche del Pacífico (reinicio de la cuota de Gemini). El chat guarda una entrada
-        por llamada en `conversation_turns.models`; el asistente, una fila en `query_runs` con su modelo.
+        por llamada en `conversation_turns.models`; el asistente, una fila en `query_runs` con su modelo;
+        cada extracción de documento (no las del caché), una fila en `document_extractions`.
         """
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
@@ -166,6 +262,11 @@ class ConversationRepository:
                     WHERE q.execution_mode = 'ai_assisted' AND q.started_at >= since.t
                       AND am.model_name = ANY(%(models)s)
                     GROUP BY am.model_name
+                    UNION ALL
+                    SELECT de.model, count(*)
+                    FROM public.document_extractions de, since
+                    WHERE de.created_at >= since.t AND de.model = ANY(%(models)s)
+                    GROUP BY de.model
                 ) usage GROUP BY name
                 """,
                 {"models": list(models)},

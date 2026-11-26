@@ -1,0 +1,263 @@
+{
+  "id": "ddrr_expres_1_5_3",
+  "version": 1,
+  "title": "Habilitación de actividad económica exprés — Alimentación en general para llevar (1.5.3)",
+  "activity_code": "1.5.3",
+  "procedure_type_code": "DDRR_E",
+  "tad_tramite": 2228,
+  "real_procedure_url": "https://tad.buenosaires.gob.ar/tramitesadistancia/dctramite;idTipoTramite=2228;esTramiteExt=1;iniciaPasoCero=1",
+  "simulation_notice": "SIMULACIÓN — sin validez oficial. Esto es un ensayo del trámite exprés: no se presenta nada ante el Gobierno de la Ciudad. El trámite real se hace en TAD (N° 2228) con miBA nivel 3.",
+  "documents_notice": "No subas documentos reales: usá el kit de muestra. Solo se aceptan los archivos del kit.",
+  "verification_notice": "La IA lee los documentos y verifica legibilidad y consistencia entre ellos, no su autenticidad. Las decisiones las toman reglas fijas, cada una con su fuente.",
+  "corpus": "DATA/corpus/corpus_unificado_cafeteria_para_llevar.md §1 (guía del equipo, 18 pasos)",
+  "cost": {
+    "kind": "free",
+    "label": "Gratuito",
+    "basis": "Según la Ley Tarifaria vigente.",
+    "source": {"code": "F-05", "ref": "Ficha \"Habilitación de actividad económica exprés\""}
+  },
+  "sources": {
+    "F-01": {"title": "Código Urbanístico (Ley 6.099)", "version": "Texto consolidado Ley 6.764, modificaciones al 31/12/2024"},
+    "F-03": {"title": "Resolución N° 96/AGC/25 (Anexos I y II)", "version": "BO N° 7080, 14/03/2025"},
+    "F-04": {"title": "Ley 6.101 y Decreto 40/2019, Anexo I", "version": "BO N° 5538, 16/01/2019"},
+    "F-05": {"title": "Ficha \"Habilitación de actividad económica exprés\"", "version": "Consultada 05/11/2026"},
+    "F-09": {"title": "Trámites a Distancia (TAD) y Manual de Usuario", "version": "Consultado 05/11/2026; manual 2026-10"},
+    "F-10": {"title": "Resolución N° 422/AGC/20 (Libro de Registro de Inspecciones Digital)", "version": "BO N° 6019, 17/12/2020"},
+    "F-11": {"title": "Manual del Libro Digital", "version": "2026"},
+    "F-12": {"title": "Guía \"Cómo habilitar tu local comercial\"", "version": "Consultada 05/11/2026"},
+    "F-13": {"title": "Ficha \"Curso de Manipulación de Alimentos\"", "version": "Consultada 05/11/2026"},
+    "F-14": {"title": "Ley 5.920 y Disposición N° 331/DGDCIV/25 (Autoprotección)", "version": "Disp. BO N° 7046, 27/01/2025"},
+    "F-15": {"title": "AGIP — Ingresos Brutos, Régimen Simplificado", "version": "Consultada 05/11/2026"},
+    "F-16": {"title": "Vinculación de cuenta miBA del representante con la persona jurídica", "version": "Consultada 05/11/2026"},
+    "EQUIPO": {"title": "Regla de verificación del equipo TADiA (no normativa)", "version": "Flujo v1"}
+  },
+  "stages": [
+    {"id": "A", "title": "Antes del trámite"},
+    {"id": "B", "title": "Trámite exprés en TAD (simulado)"},
+    {"id": "C", "title": "Después de la autorización"}
+  ],
+  "steps": [
+    {
+      "id": "A1", "stage": "A", "corpus_steps": [1], "mode": "simulated",
+      "title": "Identidad: cuenta miBA nivel 3",
+      "description": "En el trámite real, la habilitación exprés exige usuario miBA nivel 3, que requiere validar la identidad. En la simulación cargás los datos del titular y el DNI del kit de muestra.",
+      "sources": [{"code": "F-05", "ref": "Requisitos"}, {"code": "F-12", "ref": "Paso 1"}, {"code": "F-11", "ref": "Acceso"}],
+      "fields": ["holder.kind", "holder.nombre", "holder.apellido", "holder.dni", "holder.cuit"],
+      "documents": ["dni"],
+      "rules": ["holder_kind_supported", "dni_name_matches_holder", "dni_number_matches_holder"]
+    },
+    {
+      "id": "A2", "stage": "A", "corpus_steps": [2], "mode": "informative",
+      "title": "Si el titular es persona jurídica: vincular miBA y apoderarse en TAD",
+      "description": "Para operar en nombre de una sociedad, el representante vincula su cuenta miBA con la persona jurídica ante la AGIP y se apodera en TAD. La simulación cubre solo persona humana: si sos persona jurídica, hacé este paso en los sitios oficiales.",
+      "sources": [{"code": "F-16", "ref": "Ficha de vinculación"}, {"code": "F-09", "ref": "Manual, sección 5.3"}, {"code": "F-03", "ref": "Anexo I, art. 4"}],
+      "fields": [], "documents": [], "rules": []
+    },
+    {
+      "id": "A3", "stage": "A", "corpus_steps": [3], "mode": "simulated",
+      "title": "Alta impositiva: Ingresos Brutos (Monotributo)",
+      "description": "El alta en el Régimen Simplificado de Ingresos Brutos se hace en el portal de Monotributo de ARCA; la AGIP valida la inscripción durante el trámite. En la simulación cargás la constancia del kit.",
+      "sources": [{"code": "F-15", "ref": "Régimen Simplificado"}, {"code": "F-03", "ref": "Anexo I, art. 13"}, {"code": "F-05", "ref": "Paso 3 (CUIT del solicitante)"}],
+      "fields": [], "documents": ["constancia"],
+      "rules": ["cuit_check_digit", "constancia_cuit_matches_holder", "cuit_contains_dni", "constancia_name_matches_holder", "constancia_activity_gastronomic"]
+    },
+    {
+      "id": "A4", "stage": "A", "corpus_steps": [10], "mode": "simulated",
+      "title": "Derecho de ocupación del local",
+      "description": "La declaración exprés incluye una declaración jurada de derecho de ocupación vigente y, si el inmueble es PH, de que el reglamento de copropiedad no prohíbe la actividad. En la simulación cargás el contrato (y el reglamento si es PH) del kit.",
+      "sources": [{"code": "F-03", "ref": "Anexo I, art. 10 inc. 1"}],
+      "fields": ["is_ph"], "documents": ["contrato", "reglamento"],
+      "rules": ["contract_tenant_is_holder", "contract_address_same_parcel", "contract_in_force", "contract_surface_consistent", "contract_mezzanine_consistent", "ph_regulation_present", "ph_regulation_review"]
+    },
+    {
+      "id": "A5", "stage": "A", "corpus_steps": [4], "mode": "system",
+      "title": "Uso en la parcela y condiciones del local",
+      "description": "Sale del diagnóstico: el Cuadro de Usos 3.3 para la mixtura de la parcela y las condiciones de la vía exprés (hasta 200 m² o el tope del Cuadro 3.3 si es menor).",
+      "sources": [{"code": "F-01", "ref": "Arts. 3.3.1.1 y 3.3.2, Cuadro de Usos 3.3"}, {"code": "F-03", "ref": "Anexo I, art. 23 a)"}, {"code": "F-05", "ref": "Requisitos"}],
+      "fields": [], "documents": [],
+      "rules": ["use_compatible", "express_surface"]
+    },
+    {
+      "id": "A6", "stage": "A", "corpus_steps": [5], "mode": "informative",
+      "title": "Trámites previos que pueden corresponder",
+      "description": "Según el local puede hacer falta, antes de habilitar: plano de prevención contra incendios, plano de ventilación mecánica, registro de instalaciones o carga de la partida catastral. No se simulan.",
+      "sources": [{"code": "F-12", "ref": "Trámites previos"}],
+      "fields": [], "documents": [], "rules": []
+    },
+    {
+      "id": "B1", "stage": "B", "corpus_steps": [6, 7, 8], "mode": "simulated",
+      "title": "Ubicación del local",
+      "description": "En TAD se inicia \"Habilitación de actividad económica exprés\" y se declara la ubicación (dirección, partida o datos catastrales). La simulación usa la dirección y el SMP ya verificados en el diagnóstico.",
+      "sources": [{"code": "F-09", "ref": "Ingreso a TAD"}, {"code": "F-05", "ref": "Pasos 1 y 2"}, {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1"}],
+      "fields": [], "documents": [],
+      "rules": ["location_resolved"]
+    },
+    {
+      "id": "B2", "stage": "B", "corpus_steps": [9], "mode": "simulated",
+      "title": "Datos del titular",
+      "description": "Se ingresa el CUIT del solicitante; la declaración incluye nombre, documento, CUIT y domicilios.",
+      "sources": [{"code": "F-05", "ref": "Paso 3"}, {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1"}],
+      "fields": ["holder.cuit"], "documents": [],
+      "rules": ["holder_complete"]
+    },
+    {
+      "id": "B3", "stage": "B", "corpus_steps": [10], "mode": "simulated",
+      "title": "Datos del local y conformidad de uso",
+      "description": "Superficie, entrepiso, ubicación (galería, centro comercial, mercado, estación), accesibilidad y productos. Estos datos deciden si corresponde la vía exprés; si no la cumple, el trámite real deriva a otra vía.",
+      "sources": [{"code": "F-05", "ref": "Paso 4"}, {"code": "F-03", "ref": "Anexo I, arts. 10 inc. 1 y 23 a)"}],
+      "fields": ["surface_m2", "has_mezzanine", "location_type", "accessibility_compliant", "sells_excluded_products", "requires_specific_regime"],
+      "documents": [],
+      "rules": ["express_surface", "express_mezzanine", "express_location", "express_accessibility", "express_products", "express_regime", "express_catalogued", "express_special_area"]
+    },
+    {
+      "id": "B4", "stage": "B", "corpus_steps": [11], "mode": "simulated",
+      "title": "Rubro y declaraciones juradas",
+      "description": "Se declara el rubro 1.5.3 \"Alimentación en general para llevar\" y se aceptan las declaraciones juradas. Podés pedirle a la IA que te explique cada una.",
+      "sources": [{"code": "F-05", "ref": "Paso 5"}, {"code": "F-03", "ref": "Anexo II; Anexo I, art. 10 inc. 1"}, {"code": "F-01", "ref": "Arts. 1.4.2.2 y 3.3.2"}],
+      "fields": [], "documents": [],
+      "rules": ["activity_is_1_5_3", "declarations_accepted"]
+    },
+    {
+      "id": "B5", "stage": "B", "corpus_steps": [], "mode": "system",
+      "title": "Pre-revisión",
+      "description": "Semáforo de cada dato y documento: cruces de titular, CUIT, dirección y superficie, vigencia del contrato y condiciones de la vía. No es un paso del trámite real: es la revisión de TADiA antes de presentar.",
+      "sources": [{"code": "EQUIPO", "ref": "Pre-revisión del simulador"}],
+      "fields": [], "documents": [], "rules": []
+    },
+    {
+      "id": "B6", "stage": "B", "corpus_steps": [12], "mode": "simulated",
+      "title": "Presentación (simulada)",
+      "description": "En el trámite real, al completar los formularios el sistema genera el Certificado de Aptitud Ambiental, la AGC otorga el Certificado de Autorización y se genera la oblea con QR. Acá se generan versiones marcadas como SIMULACIÓN.",
+      "sources": [{"code": "F-05", "ref": "Paso 6"}, {"code": "F-03", "ref": "Anexo I, arts. 9, 23 a) y 24"}],
+      "fields": [], "documents": [], "rules": []
+    },
+    {
+      "id": "C1", "stage": "C", "corpus_steps": [13], "mode": "checklist",
+      "title": "Exhibir la oblea con código QR",
+      "description": "La oblea debe exhibirse en un lugar visible del local; se descarga desde la pestaña \"Datos del Local\" del Libro Digital.",
+      "sources": [{"code": "F-03", "ref": "Anexo I, art. 9"}, {"code": "F-11", "ref": "Datos del Local"}],
+      "url": "https://librodigital.agcontrol.gob.ar/",
+      "fields": [], "documents": [], "rules": []
+    },
+    {
+      "id": "C2", "stage": "C", "corpus_steps": [14], "mode": "checklist",
+      "title": "Acceder al Libro de Registro de Inspecciones Digital",
+      "description": "Es obligatorio y se genera automáticamente; se ingresa con miBA nivel 3.",
+      "sources": [{"code": "F-10", "ref": "Res. 422/AGC/20"}, {"code": "F-11", "ref": "Manual"}],
+      "url": "https://librodigital.agcontrol.gob.ar/",
+      "fields": [], "documents": [], "rules": []
+    },
+    {
+      "id": "C3", "stage": "C", "corpus_steps": [15], "mode": "checklist",
+      "title": "Recibir la inspección posterior",
+      "description": "La declaración exprés se autoriza al presentarla y se inspecciona después. Tené disponible el certificado de sobrecarga si corresponde.",
+      "sources": [{"code": "F-03", "ref": "Anexo II; Anexo I, art. 19"}, {"code": "F-04", "ref": "Ley 6.101, arts. 8 y 12"}],
+      "fields": [], "documents": [], "rules": []
+    },
+    {
+      "id": "C4", "stage": "C", "corpus_steps": [16], "mode": "checklist",
+      "title": "Carnet de manipulador de alimentos del personal",
+      "description": "Curso en línea o presencial y examen presencial en la AGC (80 % para aprobar). Es gratuito y dura tres años.",
+      "sources": [{"code": "F-13", "ref": "Ficha del curso"}],
+      "url": "https://alimentos.agcontrol.gob.ar/",
+      "fields": [], "documents": [], "rules": []
+    },
+    {
+      "id": "C5", "stage": "C", "corpus_steps": [17], "mode": "checklist",
+      "title": "Autoprotección: declaración jurada del Grupo 1",
+      "description": "Con menos de 500 m² se declara bajo juramento el cumplimiento y se exhibe la declaración (modelo del Anexo II de la Disp. 331/DGDCIV/25). Si hay actividad en un subsuelo, pasa al Grupo 3 y requiere profesional.",
+      "sources": [{"code": "F-14", "ref": "Ley 5.920 art. 3; Disp. 331 arts. 3 y 4, Anexos I y II"}],
+      "url": "https://documentosboletinoficial.buenosaires.gob.ar/publico/PE-DIS-MSEGC-DGDCIV-331-25-ANX-1.pdf",
+      "fields": [], "documents": [], "rules": []
+    },
+    {
+      "id": "C6", "stage": "C", "corpus_steps": [18], "mode": "checklist",
+      "title": "Trámites que pueden corresponder según el caso",
+      "description": "Registro de Empleadores, permiso de anuncio publicitario, espacio de carga y descarga o certificado de conservación de fachada.",
+      "sources": [{"code": "F-12", "ref": "Trámites según el caso"}],
+      "fields": [], "documents": [], "rules": []
+    }
+  ],
+  "documents": {
+    "dni": {"title": "DNI del titular", "required": true, "step": "A1"},
+    "constancia": {"title": "Constancia de inscripción (Monotributo / Ingresos Brutos)", "required": true, "step": "A3"},
+    "contrato": {"title": "Contrato de locación (o escritura) del local", "required": true, "step": "A4"},
+    "reglamento": {"title": "Reglamento de copropiedad", "required": false, "required_when": "is_ph", "step": "A4"}
+  },
+  "declarations": [
+    {
+      "code": "DDJJ_RUBRO",
+      "text": "Declaro que la actividad es 1.5.3 \"Alimentación en general para llevar\": los productos no se consumen en el local.",
+      "source": {"code": "F-03", "ref": "Anexo II"}
+    },
+    {
+      "code": "DDJJ_CONDICIONES_EXPRES",
+      "text": "Declaro que el local cumple todas las condiciones de la vía exprés del art. 23 inc. a) (superficie, sin entrepiso, ubicación no excluida, no catalogado, accesibilidad, productos).",
+      "source": {"code": "F-03", "ref": "Anexo I, art. 23 a)"}
+    },
+    {
+      "code": "DDJJ_CUMPLIMIENTO_NORMATIVO",
+      "text": "Declaro que cumplo la normativa aplicable a la actividad y al local.",
+      "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1"}
+    },
+    {
+      "code": "DDJJ_DERECHO_OCUPACION",
+      "text": "Declaro que tengo un derecho de ocupación vigente sobre el local.",
+      "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1"}
+    },
+    {
+      "code": "DDJJ_REGLAMENTO_PH",
+      "text": "Declaro que el reglamento de copropiedad no prohíbe la actividad.",
+      "required_when": "is_ph",
+      "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1"}
+    }
+  ],
+  "rules": [
+    {"id": "holder_kind_supported", "level_on_fail": "block", "source": {"code": "F-16", "ref": "Persona jurídica: vinculación y apoderamiento"}, "description": "La simulación cubre persona humana."},
+    {"id": "dni_name_matches_holder", "level_on_fail": "review", "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1"}, "description": "El nombre del DNI coincide con el del titular."},
+    {"id": "dni_number_matches_holder", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1"}, "description": "El número de DNI coincide con el declarado."},
+    {"id": "cuit_check_digit", "level_on_fail": "block", "source": {"code": "EQUIPO", "ref": "Dígito verificador del CUIT (módulo 11)"}, "description": "El CUIT de la constancia es válido."},
+    {"id": "constancia_cuit_matches_holder", "level_on_fail": "block", "source": {"code": "F-05", "ref": "Paso 3 (CUIT del solicitante)"}, "description": "El CUIT de la constancia es el del titular."},
+    {"id": "cuit_contains_dni", "level_on_fail": "review", "source": {"code": "EQUIPO", "ref": "Estructura del CUIT de persona humana"}, "description": "El CUIT contiene el número de DNI del titular."},
+    {"id": "constancia_name_matches_holder", "level_on_fail": "review", "source": {"code": "F-15", "ref": "Inscripción del titular"}, "description": "El nombre de la constancia es el del titular."},
+    {"id": "constancia_activity_gastronomic", "level_on_fail": "review", "source": {"code": "EQUIPO", "ref": "Lista de actividades gastronómicas del equipo (no oficial)"}, "description": "La constancia declara una actividad gastronómica."},
+    {"id": "contract_tenant_is_holder", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1 (derecho de ocupación)"}, "description": "El locatario del contrato es el titular."},
+    {"id": "contract_address_same_parcel", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1 (datos de la unidad de uso)"}, "description": "La dirección del contrato corresponde a la misma parcela (SMP) del caso."},
+    {"id": "contract_in_force", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1 (derecho de ocupación vigente)"}, "description": "El contrato está vigente."},
+    {"id": "contract_surface_consistent", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, arts. 10 inc. 1 y 23 a)"}, "description": "La superficie del contrato coincide con la declarada y no supera el máximo de la vía."},
+    {"id": "contract_mezzanine_consistent", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 23 a)"}, "description": "El contrato no describe un entrepiso."},
+    {"id": "ph_regulation_present", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1 (reglamento de copropiedad)"}, "description": "Si el inmueble es PH, se cargó el reglamento de copropiedad."},
+    {"id": "ph_regulation_review", "level_on_fail": "review", "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1 (reglamento de copropiedad)"}, "description": "El reglamento no prohíbe la actividad (siempre a revisar por la persona)."},
+    {"id": "use_compatible", "level_on_fail": "block", "source": {"code": "F-01", "ref": "Cuadro de Usos 3.3"}, "description": "El uso está permitido en la parcela."},
+    {"id": "express_surface", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 23 a); F-01 Cuadro de Usos 3.3"}, "description": "La superficie no supera el máximo efectivo de la vía."},
+    {"id": "express_mezzanine", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 23 a)"}, "description": "El local no tiene entrepiso."},
+    {"id": "express_location", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 23 a)"}, "description": "El local no está en una ubicación excluida."},
+    {"id": "express_accessibility", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 23 a)"}, "description": "El local cumple las condiciones de accesibilidad."},
+    {"id": "express_products", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 23 a)"}, "description": "No se venden productos excluidos."},
+    {"id": "express_regime", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 23 a)"}, "description": "La actividad no tiene un régimen específico que la excluya."},
+    {"id": "express_catalogued", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 23 a)"}, "description": "El edificio no está catalogado."},
+    {"id": "express_special_area", "level_on_fail": "review", "source": {"code": "F-03", "ref": "Anexo I, art. 23 a)"}, "description": "La parcela no está en un área especial que excluya la vía."},
+    {"id": "location_resolved", "level_on_fail": "block", "source": {"code": "F-05", "ref": "Paso 2"}, "description": "La ubicación está identificada (dirección y SMP)."},
+    {"id": "holder_complete", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1"}, "description": "Los datos del titular están completos."},
+    {"id": "activity_is_1_5_3", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo II"}, "description": "El rubro del caso es 1.5.3 (para llevar)."},
+    {"id": "declarations_accepted", "level_on_fail": "block", "source": {"code": "F-03", "ref": "Anexo I, art. 10 inc. 1"}, "description": "Se aceptaron todas las declaraciones juradas."}
+  ],
+  "derivations": [
+    {
+      "code": "CON_PLANO",
+      "when": "La vía exprés no aplica (no cumple una condición del art. 23 a) o el rubro es 1.5 con consumo en el local).",
+      "title": "Corresponde otra vía: Declaración Responsable con plano y Profesional Responsable",
+      "text": "TADiA no simula esta vía. En el trámite real, si no se cumple algún requisito de la vía exprés, el sistema deriva al trámite que corresponda. Consultá la guía oficial y la AGC.",
+      "url": "https://buenosaires.gob.ar/tramites/habilitacion-de-actividad-economica",
+      "source": {"code": "F-05", "ref": "Derivación"}
+    },
+    {
+      "code": "PERSONA_JURIDICA",
+      "when": "El titular es persona jurídica.",
+      "title": "Persona jurídica: vinculación miBA y apoderamiento en TAD",
+      "text": "La simulación cubre persona humana. Para una sociedad, el representante vincula su miBA con la persona jurídica ante la AGIP y se apodera en TAD.",
+      "url": "https://buenosaires.gob.ar/tramites/vinculacion-de-cuenta-miba-del-representante-con-la-persona-juridica",
+      "source": {"code": "F-16", "ref": "Ficha de vinculación"}
+    }
+  ]
+}

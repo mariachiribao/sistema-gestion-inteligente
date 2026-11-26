@@ -92,7 +92,7 @@ export function Mapa({
   const handleRadiusCommit =
     onRadiusCommit ??
     ((_nuevoRadio: number) => {
-      void ctx?.updateMap?.()
+      // El radio solo cambia la capa de comercios cercanos; el caso no se reevalúa.
     })
 
   const actividadExtraida =
@@ -143,18 +143,17 @@ export function Mapa({
           ? direccionFormateada
           : "Desconocido"))
 
-  const compatValor =
-    esCompatible ??
-    (datosActivos as any)?.compatible ??
-    (datosActivos as any)?.is_compatible ??
-    (datosActivos as any)?.territory?.compatible
-
-  const estadoUbicacion =
-    typeof compatValor === "boolean"
-      ? compatValor
-        ? { texto: "Ubicación compatible", clase: "text-emerald-700" }
-        : { texto: "Ubicación no compatible", clase: "text-amber-700" }
-      : { texto: "Desconocido", clase: "text-slate-600" }
+  // Compatibilidad del Cuadro de Usos 3.3 tal como la evaluó el backend: "sin datos" nunca es "no permitido".
+  const compatStatus: string | undefined =
+    esCompatible === undefined ? (datosActivos as any)?.compatibility?.status : esCompatible ? "compatible" : "not_compatible"
+  const ESTADOS: Record<string, { texto: string; clase: string }> = {
+    compatible: { texto: "Uso permitido (no es una aprobación)", clase: "text-emerald-700" },
+    conditional: { texto: "Uso permitido con condiciones", clase: "text-amber-700" },
+    council_review: { texto: "Requiere evaluación del Consejo", clase: "text-amber-700" },
+    not_compatible: { texto: "Uso no permitido con los datos informados", clase: "text-red-700" },
+    insufficient_data: { texto: "Sin datos suficientes para evaluar", clase: "text-slate-600" },
+  }
+  const estadoUbicacion = (compatStatus && ESTADOS[compatStatus]) || { texto: "Sin evaluar", clase: "text-slate-600" }
 
   const handleVolverFinal = onVolverAConsulta ?? ctx?.volverAConsulta ?? (() => {})
 

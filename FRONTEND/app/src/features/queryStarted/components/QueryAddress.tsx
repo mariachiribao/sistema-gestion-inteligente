@@ -2,124 +2,58 @@
 
 import React from "react"
 import { Mapa } from "../../consulta/components/Mapa"
-import { useConsulta } from "../../consulta/use-consulta" // ajustá la ruta según tu carpeta
+import { useConsulta } from "../../consulta/use-consulta"
 import { TextoCambioTypewriter } from "../../../app/component/TextoCambioTypeWriter"
 
 export function QueryAddress() {
-  const ctx = useConsulta() as any
-  const datos = ctx?.consultaConfirmada ?? ctx?.pendiente ?? null
-  const claveConsulta = String(
-    ctx?.consultaActivaId ??
-      datos?.trace?.query_run_id ??
-      datos?.query_run_id ??
-      datos?.query_id ??
-      ctx?.conversationId ??
-      "address-default"
-  )
+  const { caso, conversationId } = useConsulta()
+  const claveConsulta = conversationId ?? "address-default"
+  const territorio = caso?.territory
+  const urbanismo = territorio?.urbanism
+  const indicadores = (urbanismo?.indicators ?? {}) as Record<string, unknown>
 
-  const territorio = datos?.territory ?? datos?.territorio ?? {}
-  const ubicacion = datos?.location ?? datos?.ubicacion ?? {}
+  const direccionLimpia = (caso?.location?.address_normalized ?? caso?.location?.address_input ?? "").trim()
+  const direccion = direccionLimpia ? `${direccionLimpia}, CABA` : "Sin dato"
+  const barrio = territorio?.administrative?.barrio?.name
+  const comuna = territorio?.administrative?.comuna?.name
+  const nota = [barrio, comuna].filter(Boolean).join(" · ") || "Sin dato de barrio y comuna"
 
-  const actividad =
-    typeof datos?.activity === "string"
-      ? datos.activity.trim()
-      : typeof datos?.activity?.name === "string"
-        ? datos.activity.name.trim()
-        : ""
+  const parcela = caso?.location?.smp ?? territorio?.parcel?.smp ?? "Sin dato"
+  const mixturas = urbanismo?.mixturas ?? []
+  const distritos = (urbanismo?.special_districts ?? []).map((d) => d.special_code ?? d.group_code).filter(Boolean)
+  const zonificacion = mixturas.length
+    ? `Mixtura ${mixturas.join(", ")}${distritos.length ? ` · Distritos especiales: ${distritos.join(", ")}` : ""}`
+    : "Sin dato en el Código Urbanístico"
 
-  const direccionCruda =
-    datos?.address ??
-    ubicacion?.address_normalized ??
-    ubicacion?.address_input ??
-    ctx?.texto ??
-    ""
-
-  const direccionLimpia = String(direccionCruda).trim()
-  const direccion = direccionLimpia
-    ? direccionLimpia.toUpperCase().includes("CABA")
-      ? direccionLimpia
-      : `${direccionLimpia}, CABA`
-    : "Desconocido"
-
-  const parcelaRaw =
-    ubicacion?.smp ??
-    territorio?.smp ??
-    territorio?.parcela ??
-    territorio?.cadastral_parcel
-  const parcela =
-    typeof parcelaRaw === "string" && parcelaRaw.trim()
-      ? parcelaRaw.trim()
-      : "Desconocido"
-
-  const zonificacionRaw =
-    territorio?.zoning ??
-    territorio?.zonificacion ??
-    territorio?.mixtura ??
-    territorio?.area_mixtura
-  const zonificacion =
-    typeof zonificacionRaw === "string" && zonificacionRaw.trim()
-      ? zonificacionRaw.trim()
-      : "Desconocido"
-
-  const catalogadoRaw =
-    territorio?.cataloged ??
-    territorio?.catalogacion ??
-    territorio?.heritage_protection
+  const catalogadoRaw = indicadores["catalogado"]
   const catalogado =
-    typeof catalogadoRaw === "boolean"
-      ? catalogadoRaw
-        ? "Catalogado"
-        : "No catalogado"
-      : typeof catalogadoRaw === "string" && catalogadoRaw.trim()
-        ? catalogadoRaw.trim()
-        : "Desconocido"
+    typeof catalogadoRaw === "number"
+      ? catalogadoRaw > 0 ? "Figura como catalogado" : "No figura como catalogado"
+      : "Sin dato"
 
-  const compatRaw =
-    datos?.compatible ??
-    datos?.is_compatible ??
-    territorio?.compatible ??
-    territorio?.use_compatible
-  const uso =
-    typeof compatRaw === "boolean"
-      ? compatRaw
-        ? "Compatible"
-        : "No compatible"
-      : typeof compatRaw === "string" && compatRaw.trim()
-        ? compatRaw.trim()
-        : "Desconocido"
+  const actividad = caso?.activity?.code ? caso.activity.name ?? "" : ""
+  const USO: Record<string, string> = {
+    compatible: "Permitido (Cuadro de Usos 3.3)",
+    conditional: "Permitido con condiciones",
+    council_review: "Requiere evaluación del Consejo",
+    not_compatible: "No permitido con los datos informados",
+    insufficient_data: "Sin datos suficientes para evaluar",
+  }
+  const uso = caso?.compatibility?.status ? USO[caso.compatibility.status] ?? caso.compatibility.status : "Sin evaluar"
 
-  const nota =
-    typeof datos?.location_note === "string" && datos.location_note.trim()
-      ? datos.location_note.trim()
-      : "Desconocido"
-
-  const avisoTitulo =
-    typeof datos?.territory_notice_title === "string" &&
-    datos.territory_notice_title.trim()
-      ? datos.territory_notice_title.trim()
-      : "AVISO TERRITORIAL"
-
-  const avisoTexto =
-    typeof datos?.territory_notice === "string" &&
-    datos.territory_notice.trim()
-      ? datos.territory_notice.trim()
-      : "Desconocido"
-
-  const descripcion =
-    typeof datos?.territory_summary === "string" &&
-    datos.territory_summary.trim()
-      ? datos.territory_summary.trim()
-      : "Desconocido"
+  const geometria = territorio?.parcel?.geometry_status
+  const avisoTitulo = "AVISO TERRITORIAL"
+  const avisoTexto = territorio?.parcel?.geometry
+    ? "El contorno de la parcela es el oficial del catastro de CABA. Los datos urbanísticos son orientativos y no reemplazan el certificado de uso."
+    : `Contorno de la parcela no disponible${geometria ? ` (${geometria})` : ""}: el mapa muestra solo el punto de la dirección.`
+  const descripcion = "Datos oficiales de la parcela según el catastro y el Código Urbanístico. La falta de un dato no significa que la actividad esté prohibida."
 
   const itemsTerritoriales = [
     { label: "DIRECCIÓN", value: direccion },
-    { label: "PARCELA CATASTRAL", value: parcela },
+    { label: "PARCELA CATASTRAL (SMP)", value: parcela },
     { label: "ZONIFICACIÓN Y ÁREAS", value: zonificacion },
     { label: "EDIFICIO CATALOGADO", value: catalogado },
-    {
-      label: actividad ? `USO DE ${actividad.toUpperCase()}` : "USO DEL RUBRO",
-      value: uso,
-    },
+    { label: actividad ? `USO DE ${actividad.toUpperCase()}` : "USO DEL RUBRO", value: uso },
   ]
 
   return (

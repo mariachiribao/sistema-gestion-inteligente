@@ -1,5 +1,7 @@
 # Comunicado al equipo de Frontend — backend v0.4.0
 
+> **Hay una versión más nueva:** [COMUNICADO_FRONTEND_0.6.0.md](COMUNICADO_FRONTEND_0.6.0.md) (26/11/2026).
+
 **Fecha:** 18/11/2026 · **De:** Backend · **Para:** Frontend (y QA para los casos de prueba)
 
 El backend ya tiene un asistente con IA que responde **solo** con las fuentes oficiales integradas y **con citas verificables** (`POST /api/v1/assistant`). Está desplegado y probado en producción. Este documento explica qué cambiar en el frontend para usarlo, qué corregir de paso y qué no hay que tocar.

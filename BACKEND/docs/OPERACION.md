@@ -38,6 +38,9 @@ Se leen de `BACKEND/.env` (nunca en Git) y, si se define `SGI_ENV_FILE`, de ese 
 | RAG / asistente | `RAG_ENABLED` (`false`; `true` solo con el corpus ingerido), `RAG_TOP_K` (8), `RAG_RRF_K` (50), `RAG_MIN_SIMILARITY` (0.68, similitud coseno mínima del mejor fragmento), `RAG_MAX_CHUNK_CHARS` (2500), `RAG_MAX_CONTEXT_CHARS` (12000), `ASSISTANT_MAX_QUESTION_CHARS` (1000), `ASSISTANT_MAX_HISTORY` (10, turnos que el servidor recupera), `ASSISTANT_DAILY_LLM_LIMIT` (200 respuestas del LLM por día; 0 = sin tope). `RAG_TOP_K` no puede superar 10. |
 | Territorio | `TERRITORY_LAND_USE_LIMIT` (20), `PARCEL_GEOMETRY_SOURCE_PATH`, `PARCEL_GEOMETRY_SOURCE_LAYER`, `PARCEL_GEOMETRY_SOURCE_VERSION_ID`, `PARCEL_GEOMETRY_CACHE_ON_RESOLVE` (`true`) — ver [ARQUITECTURA §5.5](ARQUITECTURA.md#55-geometría-parcelaria-bajo-demanda) |
 
+| USIG | Si USIG corta HTTPS, el cliente pasa solo a HTTP por 10 minutos (log `USIG HTTPS no disponible`). |
+| Expediente simulado (0.6.0) | `CASE_FILES_ENABLED` (`true`), `CASE_FILE_TTL_HOURS` (72), `CASE_FILE_MAX_UPLOAD_BYTES` (4194304), `CASE_FILES_KIT_ONLY` (`true`: solo archivos del kit de muestra; **no** desactivar en Render), `AI_EXTRACTION_TIMEOUT_SECONDS` (30), `RATE_LIMIT_CASE_FILES_PER_MINUTE` (30) |
+
 Variables desconocidas se ignoran (variables viejas como `OLLAMA_*`, `APP_VERSION`, `RAG_*_WEIGHT`, `RAG_MIN_SCORE` o `RAG_CANDIDATE_MULTIPLIER` no tienen efecto: conviene borrarlas).
 
 ## 3. Desarrollo local

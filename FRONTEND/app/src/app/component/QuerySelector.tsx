@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useContext, useEffect, useState } from "react"
-import { ConsultaGuardadaItem } from "../../features/consulta/consulta-provider"
+import type { ConsultaGuardadaItem } from "../../features/consulta/consulta-context"
 import { ConsultaContext } from "../../features/consulta/consulta-context"
 
 function obtenerDatosItem(item: ConsultaGuardadaItem): {

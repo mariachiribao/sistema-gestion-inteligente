@@ -3,15 +3,18 @@
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 from app.api.sources_helper import procedure_source_ids, territory_source_ids
 from app.core.config import settings
 from app.integrations.usig import USIGClientError
 from app.rag.assistant import QueryRunNotFoundError
+from app.services.case_file import TOKEN_HEADER as CASE_TOKEN_HEADER
+from app.services.case_file import CaseFileError
+from app.services.case_flow import load_flow
 from app.services.chat import ConversationNotFoundError
 from app.services.geocoding import AddressNotFoundError
 
@@ -58,6 +61,24 @@ class GeocodingRequest(RequestModel):
         return cleaned
 
 
+class PremisesDeclaration(BaseModel):
+    """Datos del local declarados por la persona (condiciones de la vía exprés, F-03 art. 23 a).
+
+    Todos opcionales: sin dato, la condición queda como "a verificar por la persona".
+    """
+
+    model_config = ConfigDict(extra="ignore")
+    has_mezzanine: bool | None = None
+    location_type: Literal[
+        "ninguna", "galeria", "centro_comercial", "paseo_compras", "mercado", "patio_gastronomico",
+        "estacion_subte", "estacion_tren", "aeropuerto", "complejo_comercial",
+    ] | None = None
+    accessibility_compliant: bool | None = None
+    sells_excluded_products: bool | None = None
+    requires_specific_regime: bool | None = None
+    is_ph: bool | None = None
+
+
 class TerritoryResolutionRequest(RequestModel):
     """Entrada amigable: dirección + actividad bastan; el resto es opcional."""
 
@@ -80,6 +101,7 @@ class TerritoryResolutionRequest(RequestModel):
     surface_m2: float | None = Field(default=None, gt=0)
     street_width_m: float | None = Field(default=None, gt=0)
     frontage_m: float | None = Field(default=None, gt=0)
+    premises: PremisesDeclaration | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -379,6 +401,7 @@ async def resolve_territory_flow(
             surface_m2=body.surface_m2,
             street_width_m=body.street_width_m,
             frontage_m=body.frontage_m,
+            premises=body.premises.model_dump(exclude_none=True) if body.premises else None,
         )
     except AddressNotFoundError as exc:
         raise HTTPException(
@@ -634,6 +657,140 @@ async def chat_history(conversation_id: uuid.UUID, request: Request) -> dict[str
     except Exception as exc:
         logger.exception("Chat history failed request_id=%s", _request_id(request))
         raise HTTPException(status_code=503, detail="chat_unavailable") from exc
+
+
+# ---------------------------------------------------------------------------- expediente simulado
+class DocumentChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    corrections: dict[str, str | float | bool | None] = Field(default_factory=dict)
+    confirm: bool = False
+
+
+class HolderInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["humana", "juridica"] | None = None
+    nombre: str | None = Field(default=None, max_length=120)
+    apellido: str | None = Field(default=None, max_length=120)
+    dni: str | None = Field(default=None, max_length=12)
+    cuit: str | None = Field(default=None, max_length=14)
+
+
+class CaseFileUpdate(BaseModel):
+    """Cambios del expediente. Los datos del local y la superficie son los mismos del caso (chat)."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    holder: HolderInput | None = None
+    premises: PremisesDeclaration | None = None
+    surface_m2: float | None = Field(default=None, gt=0, le=1_000_000)
+    declarations: dict[str, bool] = Field(default_factory=dict)
+    stage_acks: dict[str, bool] = Field(default_factory=dict)
+    documents: dict[str, DocumentChange] = Field(default_factory=dict)
+
+
+def _case_files_service(request: Request):
+    if not settings.case_files_enabled:
+        raise HTTPException(status_code=503, detail={"code": "CASE_FILES_DISABLED", "reason": "La simulación no está habilitada."})
+    return request.app.state.case_file_service
+
+
+def _case_file_error(exc: CaseFileError) -> HTTPException:
+    detail: dict[str, Any] = {"code": exc.code, "reason": exc.reason}
+    if exc.details:
+        detail.update(exc.details)
+    return HTTPException(status_code=exc.status, detail=detail)
+
+
+@router.get("/flows/{flow_id}", summary="Definición del trámite simulado (pasos con fuente, documentos, costo)")
+async def get_flow(flow_id: str) -> dict[str, Any]:
+    try:
+        flow = load_flow(flow_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail={"code": "FLOW_NOT_FOUND", "reason": "No existe ese flujo."}) from exc
+    return flow.model_dump(exclude={"rules"}) | {"rules": [r.model_dump() for r in flow.rules]}
+
+
+@router.post(
+    "/chat/{conversation_id}/case-file",
+    status_code=201,
+    summary="Iniciar el expediente simulado del caso (devuelve el token de acceso una sola vez)",
+)
+async def create_case_file(conversation_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    service = _case_files_service(request)
+    try:
+        return await service.create(conversation_id)
+    except CaseFileError as exc:
+        raise _case_file_error(exc) from exc
+
+
+@router.get("/case-files/{conversation_id}", summary="Vista del expediente simulado")
+async def get_case_file(conversation_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    service = _case_files_service(request)
+    try:
+        return await service.get(conversation_id, request.headers.get(CASE_TOKEN_HEADER))
+    except CaseFileError as exc:
+        raise _case_file_error(exc) from exc
+
+
+@router.patch("/case-files/{conversation_id}", summary="Cargar datos, confirmar o corregir lo leído, declaraciones y checklist")
+async def update_case_file(conversation_id: uuid.UUID, body: CaseFileUpdate, request: Request) -> dict[str, Any]:
+    service = _case_files_service(request)
+    payload = body.model_dump(exclude_none=True)
+    if body.premises:
+        payload["premises"] = body.premises.model_dump(exclude_none=True)
+    try:
+        return await service.update(conversation_id, request.headers.get(CASE_TOKEN_HEADER), payload, _request_id(request))
+    except CaseFileError as exc:
+        raise _case_file_error(exc) from exc
+
+
+@router.post(
+    "/case-files/{conversation_id}/documents",
+    summary="Cargar un documento del kit de muestra (se lee con IA y se descarta; solo se guarda lo leído)",
+)
+async def upload_case_document(
+    conversation_id: uuid.UUID,
+    request: Request,
+    slot: str = Form(..., max_length=20),
+    file: UploadFile = File(...),
+) -> dict[str, Any]:
+    service = _case_files_service(request)
+    limit = settings.case_file_max_upload_bytes
+    data = await file.read(limit + 1)
+    await file.close()
+    if len(data) > limit:
+        raise HTTPException(status_code=413, detail={"code": "FILE_TOO_LARGE", "reason": "El archivo supera los 4 MB."})
+    try:
+        return await service.upload(conversation_id, request.headers.get(CASE_TOKEN_HEADER), slot, data)
+    except CaseFileError as exc:
+        raise _case_file_error(exc) from exc
+
+
+@router.delete("/case-files/{conversation_id}/documents/{slot}", summary="Quitar un documento cargado")
+async def delete_case_document(conversation_id: uuid.UUID, slot: str, request: Request) -> dict[str, Any]:
+    service = _case_files_service(request)
+    try:
+        return await service.delete_document(conversation_id, request.headers.get(CASE_TOKEN_HEADER), slot)
+    except CaseFileError as exc:
+        raise _case_file_error(exc) from exc
+
+
+@router.post("/case-files/{conversation_id}/submit", summary="Presentación simulada (certificados con marca SIMULACIÓN)")
+async def submit_case_file(conversation_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    service = _case_files_service(request)
+    try:
+        return await service.submit(conversation_id, request.headers.get(CASE_TOKEN_HEADER))
+    except CaseFileError as exc:
+        raise _case_file_error(exc) from exc
+
+
+@router.delete("/case-files/{conversation_id}", status_code=204, summary="Cerrar el expediente y borrar sus datos")
+async def close_case_file(conversation_id: uuid.UUID, request: Request) -> Response:
+    service = _case_files_service(request)
+    try:
+        await service.close(conversation_id, request.headers.get(CASE_TOKEN_HEADER))
+    except CaseFileError as exc:
+        raise _case_file_error(exc) from exc
+    return Response(status_code=204)
 
 
 @router.get("/map/parcel/{smp}")
