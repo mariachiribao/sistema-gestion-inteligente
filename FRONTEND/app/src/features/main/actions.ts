@@ -1,106 +1,148 @@
 "use server";
 
-import type { AssistantResponse, BackendErrorBody } from "./types";
+import type {
+  ActionResult,
+  BackendError,
+  CaseData,
+  ChatResponse,
+} from "../caso/contract";
 import { backendHeaders } from "./backend";
 
-export type TerritoryInput = {
-  /** Texto libre: el backend interpreta actividad, dirección y m² */
-  query?: string;
-  activity?: string;
-  address?: string;
-  surface_m2?: number | null;
-  /** Al confirmar un rubro ambiguo (ej. 1.5 vs 1.5.3) */
-  activity_code?: string;
+/** URL del backend. Las server actions necesitan la URL completa. */
+function backendUrl(): string {
+  const url = process.env.BACKEND_URL || process.env.API_BASE_URL;
+  if (!url) throw new Error("BACKEND_URL no configurada");
+  return url.replace(/\/$/, "");
+}
+
+const MENSAJES_HTTP: Record<number, string> = {
+  404: "No encontramos la consulta. Empezá una nueva.",
+  422: "La consulta tiene un formato inválido o es demasiado larga.",
+  429: "Hay mucha demanda, probá de nuevo en unos segundos.",
+  502: "Un servicio externo no está disponible en este momento.",
+  503: "El sistema no está disponible. Intentá de nuevo más tarde.",
 };
 
-export async function preguntarAlAsistente(
-  queryRunId: string,
-  pregunta: string
-): Promise<AssistantResponse> {
-  const res = await fetch(`https://sistema-gestion-inteligente.onrender.com/api/v1/assistant`, {
-    method: "POST",
-    headers: await backendHeaders(),
-    body: JSON.stringify({
-      query_run_id: queryRunId,
-      question: pregunta.trim(),
-    }),
-    cache: "no-store",
-  });
+/** Error del backend como dato: `{ error: { code, message, request_id, details } }` (API.md §7). */
+async function leerError(res: Response): Promise<BackendError> {
+  const data = await res.json().catch(() => null);
+  const retryHeader = Number(res.headers.get("Retry-After"));
+  const retryDetail = Number(data?.error?.details?.retry_after_seconds);
+  return {
+    code: data?.error?.code ?? `HTTP_${res.status}`,
+    message: data?.error?.message ?? MENSAJES_HTTP[res.status] ?? "No pudimos completar la consulta.",
+    status: res.status,
+    requestId: data?.error?.request_id,
+    retryAfterSeconds: Number.isFinite(retryDetail) && retryDetail > 0
+      ? retryDetail
+      : Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined,
+  };
+}
 
-  const data = await res.json();
-  if (!res.ok) {
-    throw data as BackendErrorBody;
-  }
-  return data as AssistantResponse;
+function errorDeRed(): BackendError {
+  return {
+    code: "NETWORK_ERROR",
+    message: "No pudimos conectarnos con el servicio. Revisá tu conexión e intentá de nuevo.",
+    status: 0,
+  };
 }
 
 /**
- * Consulta territorial. Sin cache en server: el query_run_id
- * debe vivir en el estado del cliente para no mezclar usuarios.
+ * Un mensaje del chat (POST /api/v1/chat). El historial lo guarda el servidor.
+ * `conversation_id` inexistente (404): se empieza una conversación nueva.
  */
-export async function consultarTerritorioConDatos(input: TerritoryInput) {
-  const backendUrl = process.env.BACKEND_URL;
-  if (!backendUrl) throw new Error("BACKEND_URL no configurada");
+export async function enviarChat(input: {
+  conversation_id: string | null;
+  message: string;
+  choice?: { option_id: string } | null;
+}): Promise<ActionResult<ChatResponse>> {
+  const enviar = async (conversationId: string | null) =>
+    fetch(`${backendUrl()}/api/v1/chat`, {
+      method: "POST",
+      headers: await backendHeaders(),
+      body: JSON.stringify({
+        conversation_id: conversationId,
+        message: input.message,
+        choice: input.choice ?? null,
+      }),
+      cache: "no-store",
+    });
+  try {
+    let res = await enviar(input.conversation_id);
+    if (res.status === 404 && input.conversation_id) {
+      res = await enviar(null);
+    }
+    if (!res.ok) return { ok: false, error: await leerError(res) };
+    return { ok: true, data: (await res.json()) as ChatResponse };
+  } catch {
+    return { ok: false, error: errorDeRed() };
+  }
+}
 
-  const payload: Record<string, any> = {
-    activity: actividad,
-    address: direccion,
-    // Pide el polígono oficial de la parcela (territory.parcel.geometry, MultiPolygon EPSG:4326).
-    // Sin esto el backend devuelve geometry: null y el mapa dibuja un rectángulo aproximado.
+/** Historial y último caso de una conversación (para restaurar al recargar). */
+export async function obtenerConversacion(conversationId: string): Promise<
+  ActionResult<{ conversation_id: string; state: ChatResponse["state"]; case: CaseData | null; case_fields?: ChatResponse["case_fields"] }>
+> {
+  try {
+    const res = await fetch(`${backendUrl()}/api/v1/chat/${encodeURIComponent(conversationId)}`, {
+      headers: await backendHeaders(),
+      cache: "no-store",
+    });
+    if (!res.ok) return { ok: false, error: await leerError(res) };
+    return { ok: true, data: await res.json() };
+  } catch {
+    return { ok: false, error: errorDeRed() };
+  }
+}
+
+export type TerritoryInput = {
+  activity?: string;
+  address?: string;
+  surface_m2?: number | null;
+  activity_code?: string;
+};
+
+/**
+ * Consulta territorial directa (sin chat). Sin caché en el servidor: el query_run_id
+ * vive en el estado del cliente para no mezclar usuarios.
+ */
+export async function consultarTerritorio(input: TerritoryInput): Promise<ActionResult<CaseData>> {
+  const payload: Record<string, unknown> = {
+    // Polígono oficial de la parcela (territory.parcel.geometry).
     include_geometry: true,
   };
-
-  if (input.query?.trim()) {
-    payload.query = input.query.trim();
-  } else {
-    if (input.activity?.trim()) payload.activity = input.activity.trim();
-    if (input.address?.trim()) payload.address = input.address.trim();
+  if (input.activity?.trim()) payload.activity = input.activity.trim();
+  if (input.address?.trim()) payload.address = input.address.trim();
+  if (input.activity_code?.trim()) payload.activity_code = input.activity_code.trim();
+  if (input.surface_m2 != null && input.surface_m2 > 0) payload.surface_m2 = input.surface_m2;
+  try {
+    const res = await fetch(`${backendUrl()}/api/v1/territory`, {
+      method: "POST",
+      headers: await backendHeaders(),
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    });
+    if (!res.ok) return { ok: false, error: await leerError(res) };
+    return { ok: true, data: (await res.json()) as CaseData };
+  } catch {
+    return { ok: false, error: errorDeRed() };
   }
+}
 
-  if (input.activity_code?.trim()) {
-    payload.activity_code = input.activity_code.trim();
+/** USIG a veces corta HTTPS (26/11/2026): si falla, se reintenta por HTTP (datos públicos, sin credenciales). */
+let usigHttpHasta = 0; // estado técnico del worker (no datos de usuarios)
+
+async function fetchUsig(url: string): Promise<Response> {
+  const http = url.replace(/^https:/, "http:");
+  if (Date.now() < usigHttpHasta) {
+    return fetch(http, { cache: "no-store", signal: AbortSignal.timeout(8000) });
   }
-
-  if (input.surface_m2 != null && input.surface_m2 > 0) {
-    payload.surface_m2 = input.surface_m2;
+  try {
+    return await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+  } catch {
+    usigHttpHasta = Date.now() + 10 * 60 * 1000;
+    return fetch(http, { cache: "no-store", signal: AbortSignal.timeout(8000) });
   }
-
-  const res = await fetch(`${backendUrl}/api/v1/territory`, {
-    method: "POST",
-    headers: await backendHeaders(),
-    body: JSON.stringify(payload),
-    cache: "no-store",
-  });
-  const data = await res.json().catch(() => null);
-  console.log("[SERVER] activity:", JSON.stringify(data?.activity, null, 2));
-  if (!res.ok) {
-    const message =
-      data?.error?.message ??
-      (res.status === 404
-        ? "No se pudo identificar la dirección ingresada."
-        : res.status === 422
-          ? "La consulta tiene un formato inválido o no se puede interpretar."
-          : res.status === 429
-            ? "Hay mucha demanda, probá de nuevo en unos segundos."
-            : res.status === 502
-              ? "El servicio de geocodificación no está disponible en este momento."
-              : res.status === 503
-                ? "El sistema no está disponible. Intentá de nuevo más tarde."
-                : "Error al consultar el backend");
-
-    const err = new Error(message) as Error & {
-      code?: string;
-      requestId?: string;
-      details?: Record<string, unknown>;
-      status?: number;
-    };
-    err.code = data?.error?.code;
-    err.requestId = data?.error?.request_id;
-    err.details = data?.error?.details;
-    err.status = res.status;
-    throw err;
-  }
-  return data;
 }
 
 function parseUsigJsonp(text: string): any {
@@ -117,9 +159,8 @@ function parseUsigJsonp(text: string): any {
 
 async function fetchUsigPuerta(lat: number, lng: number): Promise<string | null> {
   try {
-    const res = await fetch(
-      `https://ws.usig.buenosaires.gob.ar/geocoder/2.2/reversegeocoding?x=${lng}&y=${lat}`,
-      { cache: "no-store" }
+    const res = await fetchUsig(
+      `https://ws.usig.buenosaires.gob.ar/geocoder/2.2/reversegeocoding?x=${lng}&y=${lat}`
     );
     if (!res.ok) return null;
     const text = await res.text();
@@ -155,9 +196,8 @@ export async function reverseGeocodeCoordenadas(
   }
 
   try {
-    const usigRes = await fetch(
-      `https://servicios.usig.buenosaires.gob.ar/normalizar/?lng=${lng}&lat=${lat}`,
-      { cache: "no-store" }
+    const usigRes = await fetchUsig(
+      `https://servicios.usig.buenosaires.gob.ar/normalizar/?lng=${lng}&lat=${lat}`
     );
     if (usigRes.ok) {
       const usigData = await usigRes.json();
@@ -196,87 +236,4 @@ export async function reverseGeocodeCoordenadas(
   }
 
   return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-}
-
-export type ChatChoice = {
-  option_id: string
-}
-
-export type ChatClarificationOption = {
-  option_id: string
-  label: string
-}
-
-export type ChatResponse = {
-  contract_version: string
-  conversation_id: string
-  state:
-  | "collecting"
-  | "needs_clarification"
-  | "case_ready"
-  | "out_of_scope"
-  | "error"
-  reply?: {
-    text?: string
-    notices?: Array<{ code: string; text: string }>
-    citations?: Array<{ n: number; title: string; url: string }>
-  }
-  clarification?: {
-    field?: string
-    options?: ChatClarificationOption[]
-    allow_free_text?: boolean
-  } | null
-  case?: any | null
-  case_changed?: boolean
-}
-
-export async function enviarChatTerritorio(input: {
-  conversation_id: string | null
-  message: string
-  choice: ChatChoice | null
-}): Promise<ChatResponse> {
-  // Usá BACKEND_URL (o API_BASE_URL si la tenés definida), y caé al host de Render si falta
-  const baseUrl = (
-    process.env.BACKEND_URL ||
-    process.env.API_BASE_URL ||
-    "https://sistema-gestion-inteligente.onrender.com"
-  ).replace(/\/$/, "")
-
-  const hacerPeticion = async (convId: string | null) => {
-    const body: Record<string, unknown> = {
-      message: input.message,
-      choice: input.choice,
-    }
-    // Solo enviamos conversation_id si existe; si es null, lo omitimos
-    if (convId) {
-      body.conversation_id = convId
-    }
-
-    return fetch(`${baseUrl}/api/v1/chat`, {
-      method: "POST",
-      headers: await backendHeaders(),
-      body: JSON.stringify(body),
-      cache: "no-store",
-    })
-  }
-
-  let res = await hacerPeticion(input.conversation_id)
-  let data = await res.json().catch(() => null)
-
-  // Si teníamos un conversation_id viejo/inexistente y devolvió 404, reintentamos iniciando uno nuevo
-  if (res.status === 404 && input.conversation_id) {
-    res = await hacerPeticion(null)
-    data = await res.json().catch(() => null)
-  }
-
-  if (!res.ok) {
-    throw new Error(
-      data?.error?.message ||
-      data?.reply?.text ||
-      data?.message ||
-      `Error HTTP ${res.status}`
-    )
-  }
-
-  return data as ChatResponse
 }

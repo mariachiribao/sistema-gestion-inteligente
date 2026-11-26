@@ -110,3 +110,12 @@ body {
 }
 
 
+
+/* Impresión de la carpeta y los certificados simulados: solo el área imprimible. */
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; inset: 0; padding: 16px; }
+  .no-print { display: none !important; }
+  .certificado { break-inside: avoid; page-break-inside: avoid; }
+}

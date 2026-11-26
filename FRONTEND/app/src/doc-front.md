@@ -183,3 +183,19 @@ Muestra el diagnóstico completo una vez iniciada/resuelta la consulta, incluyen
 * **Aislamiento por Feature:** Cada módulo (`chat`, `consulta`, `main`, `mapa`, `queryStarted`) agrupa sus propios `types.ts`, `components/`, `hooks/` o `services/`, facilitando cambios localizados sin acoplar vistas no relacionadas.
 * **Rendimiento Geoespacial:** Las consultas a Overpass (`lib/overpass.ts`) y la renderización de capas (`UseAnalysisLayers`, `UseGastronomicLayers`) deben mantenerse desacopladas de los componentes de presentación y apoyarse en `session-cache.ts` para evitar re-consultas innecesarias al mover el mapa o cambiar radios.
 * **Consistencia entre `features/consulta` y `features/main`:** Verificar que los flujos de captura y confirmación de ubicación (`Formulario` vs. `ForumularioV2`, y los respectivos `PopUpConfirm`) mantengan sincronizado el estado expuesto por `ConsultaProvider`.
+
+---
+
+## Actualización 25/11/2026 — caso único y tramitación asistida (backend 0.6.0)
+
+Detalle completo para el equipo: [`BACKEND/docs/COMUNICADO_FRONTEND_0.6.0.md`](../../../BACKEND/docs/COMUNICADO_FRONTEND_0.6.0.md).
+
+- **Estado:** `features/consulta/consulta-provider.tsx` es la única fuente de verdad. Hero, chat flotante y panel usan la misma conversación (`POST /api/v1/chat`, mismo `conversation_id`). `case` llega solo cuando cambia: se conserva el último. Solo se guarda el `conversation_id` en `sessionStorage`; al recargar se restaura con `GET /api/v1/chat/{id}`.
+- **Contrato:** tipos en `features/caso/contract.ts` (chat-1.1, `/territory` 1.3) y helpers fieles (`resumenVia`, `variantFromChat`). Las server actions devuelven `{ ok, data | error }`: Next oculta los `throw` en producción.
+- **Diseño UXUI → backend:** Hero A/B/C/D/E y los 7 estados de respuesta se eligen por `missing`, `reply.kind`, `address_not_found` y el código HTTP, no por palabras clave (`variantFromChat`, `variantFromError`). Hero D ("Ver mapa") en `FaltaUbicacion.tsx`.
+- **Panel:** `ResultadoHabilitacion` (vía exprés desde `variantes[].eligibility`, costo con fuente, datos del local con su origen y resaltado de `changes`), `RequisitosCaso` (necesitás sí o sí / depende de tu caso / verificá vos, con botones para declarar en el chat), `RecorridoTramite` (18 pasos del flujo del backend con fuente), `FuentesOficiales` (desde `case.sources`), `QueryAddress` (campos reales del contrato). Sin valores inventados ni polígonos falsos en el mapa.
+- **Simulación:** ruta `/tramite` (`features/tramite/`): expediente con token por pestaña, kit de muestra en `public/kit/` (generado por `BACKEND/scripts/build_sample_kit.py`), carga y "Esto leyó la IA" para confirmar o corregir, semáforo con fuente, declaraciones, pre-revisión, presentación simulada con certificados y QR marcados "SIMULACIÓN — sin validez oficial", y carpeta para imprimir (`@media print`).
+- **Eliminado:** prototipos sin uso (`components/mainStarted`, `resumeCase`, `beforeStart`, `recorridoTramite`), `ChatSimulado`/`chat-mock`, `RecorridoViaExpress` (pasos fijos con errores frente al corpus) y `HowToWork`/`StepCard`.
+- **Carga de documentos:** el archivo viaja a la server action en base64 (argumento simple) y la action arma el multipart hacia el backend (`serverActions.bodySizeLimit: 6mb`). Así no dependemos de cómo Next serializa `FormData`.
+- **USIG:** la geocodificación inversa reintenta por HTTP si HTTPS falla (USIG cortó HTTPS el 26/11/2026).
+- **Next.js 16.4.6** (parche de seguridad sobre 16.4.3).

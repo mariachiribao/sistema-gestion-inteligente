@@ -96,7 +96,7 @@ const VARIANTS: Record<ConsultaErrorVariant, VariantConfig> = {
     eyebrow: "CONSULTA FUERA DE ALCANCE",
     title: "No podemos responder esta consulta desde este servicio.",
     description:
-      "INNOVA orienta sobre actividades económicas en CABA. Reformulá tu pregunta o acudí al servicio oficial correspondiente.",
+      "TADiA orienta sobre actividades económicas en CABA. Reformulá tu pregunta o acudí al servicio oficial correspondiente.",
     ctaLabel: "Reformular consulta",
     cardClass: "bg-[#FFF5F5] border-[#F5D0D0]",
     eyebrowClass: "text-[#B42318]",
