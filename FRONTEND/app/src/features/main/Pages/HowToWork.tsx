@@ -77,7 +77,7 @@ export function HowToWork() {
             items={items}
             moreButtonOpen={`Mostrar los ${items.requeriments.length} requisitos`}
             moreButtonClose="Ocultar los requisitos"
-            footerNote="Cumplir el límite de superficie, por sí solo, no alcanza: deben cumplirse todas las condiciones."
+            footerNotes={["Cumplir el límite de superficie, por sí solo, no alcanza: deben cumplirse todas las condiciones.", "Si no cumplís con los requisitos, deberás tramitar otra autorización comercial acorde a tu tipo de comercio."]}
             footerLink="https://buenosaires.gob.ar/tramites/habilitacion-de-actividad-economica-expres"
           />
 
@@ -92,7 +92,7 @@ export function HowToWork() {
             items={items2}
             moreButtonOpen={`Mostrar los pasos 1-${items2.requeriments.length}`}
             moreButtonClose={`Ocultar los pasos 1-${items2.requeriments.length}`}
-            footerNote="Cumplir el límite de superficie, por sí solo, no alcanza: deben cumplirse todas las condiciones."
+            footerNotes={["Estos datos se utilizan para determinar si el local cumple las condiciones normativas para la habilitación."]}
             footerLink="https://buenosaires.gob.ar/tramites/habilitacion-de-actividad-economica-expres"
           />
 
@@ -107,7 +107,7 @@ export function HowToWork() {
             items={items3}
             moreButtonOpen={`Mostrar los pasos ${rango2Inicio}-${rango2Fin}`}
             moreButtonClose={`Ocultar los pasos ${rango2Inicio}-${rango2Fin}`}
-            footerNote="Cumplir el límite de superficie, por sí solo, no alcanza: deben cumplirse todas las condiciones."
+            footerNotes={["El procedimiento relevado indica que el certificado se genera al completar todos los formularios."]}
             footerLink="https://buenosaires.gob.ar/tramites/habilitacion-de-actividad-economica-expres"
           />
         </div>

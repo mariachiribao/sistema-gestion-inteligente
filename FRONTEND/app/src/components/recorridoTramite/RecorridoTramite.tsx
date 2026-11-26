@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { preguntarSobrePaso, type ContextoCasoIA } from "../../features/main/actions"
+import { preguntarAlAsistente } from "../../features/main/actions"
+import type { AssistantResponse } from "../../features/main/types"
 
 type StepItem = {
   number: number
@@ -191,7 +192,8 @@ const STEPS: StepItem[] = [
     evidenciaNormativa: [
       {
         titulo: "Criterio oficial de Librado al Uso",
-        detalle: "Que el comercio esté librado al uso permite operar pero no equivale por sí mismo al acto final de habilitación.",
+        detalle:
+          "Que el comercio esté librado al uso permite operar pero no equivale por sí mismo al acto final de habilitación.",
       },
     ],
     suggestedQuestions: [
@@ -201,49 +203,15 @@ const STEPS: StepItem[] = [
   },
 ]
 
-function buildContextoCaso(data: any): ContextoCasoIA {
-  const territory = data?.territory ?? data
-  const mixturasArr =
-    territory?.urbanism?.mixturas ?? data?.compatibility?.mixturas
-  const mixtura =
-    territory?.mixturaUso ??
-    (Array.isArray(mixturasArr) && mixturasArr.length > 0
-      ? `Área de Alta Mixtura de Usos del Suelo ${mixturasArr.join(", ")}`
-      : "Área de Alta Mixtura de Usos del Suelo 4")
-
-  const rubroCodigo =
-    territory?.rubroCodigo ??
-    data?.activity?.code ??
-    data?.procedure_type_mapping?.activity_code ??
-    "1.5"
-  const rubroNombre =
-    data?.activity?.name ??
-    data?.procedure_type_mapping?.catalog_activity_name ??
-    "Alimentación general y gastronomía"
-
-  const compatible =
-    data?.compatibility?.status != null
-      ? data.compatibility.status === "compatible"
-      : (territory?.actividadCompatible ?? true)
-
-  return {
-    actividad:
-      data?.query?.activity_input ??
-      data?.activity?.name ??
-      (typeof data?.activity === "string" ? data.activity : "cafetería"),
-    direccion:
-      data?.location?.address_input ??
-      data?.query?.address_input ??
-      data?.address ??
-      "Av. Corrientes 2500, CABA",
-    plancheta: String(
-      territory?.plancheta ?? territory?.parcel?.smp ?? data?.location?.smp ?? "12"
-    ),
-    mixtura: String(mixtura),
-    rubro: `${rubroCodigo} · ${rubroNombre}`,
-    compatible,
-    superficieM2: data?.query?.parameters?.surface_m2 ?? data?.surface_m2 ?? null,
+function extractAnswerText(res: AssistantResponse): string {
+  const raw = res as unknown as Record<string, unknown>
+  for (const key of ["answer", "respuesta", "message", "reply", "text", "response"]) {
+    const val = raw[key]
+    if (typeof val === "string" && val.trim()) {
+      return val
+    }
   }
+  return "Consulta respondida por el asistente."
 }
 
 export function TimelineSteps({
@@ -595,29 +563,35 @@ export function DudaStepCard({
   const [loading, setLoading] = useState(false)
 
   const step = STEPS.find((s) => s.number === activeStep) ?? STEPS[0]
+  const queryRunId = data?.query_run_id ?? data?.query_id ?? ""
 
   async function submitQuestion(textoPregunta: string) {
     const q = textoPregunta.trim()
     if (!q) return
+
+    if (!queryRunId) {
+      setError("Primero realizá una consulta territorial para vincular el caso al asistente.")
+      return
+    }
 
     setPregunta(q)
     setLoading(true)
     setError(null)
     setRespuesta(null)
 
-    const contextoCaso = buildContextoCaso(data)
-    const res = await preguntarSobrePaso(
-      q,
-      step.title,
-      step.description,
-      contextoCaso
-    )
-    if (res.error) {
-      setError(res.error)
-    } else {
-      setRespuesta(res.respuesta)
+    try {
+      const preguntaConPaso = `[Paso ${step.number}: ${step.title}] ${q}`
+      const res = await preguntarAlAsistente(queryRunId, preguntaConPaso)
+      setRespuesta(extractAnswerText(res))
+    } catch (err: any) {
+      setError(
+        err?.error?.message ??
+          err?.message ??
+          "No se pudo consultar al asistente."
+      )
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   async function handleAsk(e: React.FormEvent) {
