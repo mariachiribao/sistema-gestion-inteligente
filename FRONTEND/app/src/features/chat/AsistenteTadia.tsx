@@ -29,8 +29,8 @@ const FAQS_DEFAULT: PreguntaFrecuenteItem[] = [
 ]
 
 /**
- * Asistente TADiA flotante y responsivo. Usa la MISMA conversación que el cuadro principal
- * (POST /api/v1/chat con el mismo conversation_id, COMUNICADO §12).
+- Asistente TADiA flotante y responsivo. Usa la MISMA conversación que el cuadro principal
+- (POST /api/v1/chat con el mismo conversation_id, COMUNICADO §12).
  */
 export function AsistenteTadia({
   tituloHeader = "ASISTENTE TADY",
@@ -46,19 +46,29 @@ export function AsistenteTadia({
   const [abierto, setAbierto] = useState(abiertoInicial)
   const [input, setInput] = useState("")
   const chatEndRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+
+  const bloqueado = cargando || Boolean(reintentarEn)
+  const redactado = chat?.warnings?.includes("PERSONAL_DATA_REDACTED")
 
   useEffect(() => {
     if (!abierto) return
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
   }, [mensajes.length, cargando, abierto])
 
-  const bloqueado = cargando || Boolean(reintentarEn)
-  const redactado = chat?.warnings?.includes("PERSONAL_DATA_REDACTED")
+  // Restaura el foco al input cuando termina de cargar / desbloquearse
+  useEffect(() => {
+    if (!abierto || bloqueado) return
+    inputRef.current?.focus({ preventScroll: true })
+  }, [abierto, bloqueado])
 
   async function enviar(texto: string) {
     const limpia = texto.trim()
     if (!limpia || bloqueado) return
     setInput("")
+    requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true })
+    })
     const mensaje = etapa ? `Sobre el paso "${etapa}": ${limpia}` : limpia
     await enviarMensaje(mensaje.slice(0, 1000))
   }
@@ -208,6 +218,7 @@ export function AsistenteTadia({
             >
               <div className="flex items-center gap-2 rounded-2xl bg-white p-1 pl-3 shadow-sm sm:p-1.5 sm:pl-3.5">
                 <input
+                  ref={inputRef}
                   type="text"
                   value={input}
                   maxLength={900}
