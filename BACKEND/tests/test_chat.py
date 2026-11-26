@@ -165,8 +165,8 @@ class MemoryConversations:
     async def list_turns(self, conversation_id):
         return self.turns[conversation_id]
 
-    async def count_model_calls_today(self, model):
-        return sum(t["models"].count(model) for turns in self.turns.values() for t in turns)
+    async def count_calls_today_by_model(self, models):
+        return {m: sum(t["models"].count(m) for turns in self.turns.values() for t in turns) for m in models}
 
 
 class FakeRuns:
@@ -421,3 +421,91 @@ def test_y_si_tuviera_mesas_sin_haber_pasado_por_la_ambiguedad(chat):
     chat.llm.fail = True
     back = chat.send("para llevar", first["conversation_id"])
     assert back["case"]["activity"]["code"] == "1.5.3"
+
+
+def test_el_catalogo_de_rubros_se_carga_una_vez_y_se_reutiliza(monkeypatch):
+    # Un turno resuelve varias veces (mensaje, alias + fragmentos, alternativas): antes cada
+    # resolución recargaba el catálogo completo desde la base.
+    class Counting(ActivityRepository):
+        loads = 0
+
+        async def _load_catalog(self):
+            Counting.loads += 1
+            return await CatalogRepository._catalog(self)
+
+    repo = Counting()
+    for text in ("cafetería", "cafetería para llevar", "café con mesas"):
+        asyncio.run(repo.resolve_from_text(text))
+    assert Counting.loads == 1
+    monkeypatch.setattr(Counting, "CATALOG_TTL_SECONDS", 0.0)
+    asyncio.run(repo.resolve_from_text("cafetería"))
+    assert Counting.loads == 2
+
+
+# --- chat-1.1: datos del local, origen de cada dato y cambios para el panel ------------------
+
+class EligibilityTerritoryFlow(FakeTerritoryFlow):
+    """Como el flujo real: evalúa las condiciones de la vía con la superficie y lo declarado."""
+
+    async def resolve(self, **kwargs: Any) -> dict[str, Any]:
+        from app.services.procedure_eligibility import annotate_procedures
+
+        case = await super().resolve(**kwargs)
+        if case.get("procedures", {}).get("items"):
+            annotate_procedures(case["procedures"]["items"], surface_m2=kwargs.get("surface_m2"),
+                                urban_rule={"catalogado": 0, "special_districts": []},
+                                premises=kwargs.get("premises"), compatibility=case.get("compatibility"))
+        return case
+
+
+def _with_eligibility(chat):
+    chat.flow = EligibilityTerritoryFlow()
+    chat.service.territory_flow = chat.flow
+    return chat
+
+
+def test_superficie_cambiada_en_el_chat_queda_en_changes_y_reevalua(chat):
+    chat = _with_eligibility(chat)
+    first = chat.send(QUERY)
+    ready = chat.send("Para llevar. El local tiene 40 m2", first["conversation_id"])
+    assert ready["case_fields"]["surface_m2"] == {"value": 40.0, "origin": "chat"}
+    assert {"field": "surface_m2", "before": None, "after": 40.0, "origin": "chat"} in ready["changes"]
+    # Con el caso listo, el chat informa qué datos del local faltan declarar (no bloquean).
+    assert "has_mezzanine" in ready["pending_checks"] and "location_type" in ready["pending_checks"]
+    assert "datos_del_local_por_confirmar" in chat.llm.reply_inputs[-1]
+
+    bigger = chat.send("mejor 250 m2", first["conversation_id"])
+    assert bigger["changes"] == [{"field": "surface_m2", "before": 40.0, "after": 250.0, "origin": "chat"}]
+    assert bigger["case_changed"] is True
+    variant = bigger["case"]["procedures"]["items"][0]["variantes"][0]
+    assert variant["eligibility"]["status"] == "not_eligible"
+
+
+def test_entrepiso_dicho_en_el_chat_se_declara_y_bloquea_la_via(chat):
+    chat = _with_eligibility(chat)
+    first = chat.send(QUERY)
+    chat.send("Para llevar, 40 m2", first["conversation_id"])
+    body = chat.send("El local tiene entrepiso", first["conversation_id"])
+    assert chat.flow.calls[-1]["premises"] == {"has_mezzanine": True}
+    assert body["case_fields"]["has_mezzanine"] == {"value": True, "origin": "chat"}
+    assert "has_mezzanine" not in body["pending_checks"]
+    checks = {c["condition"]: c for c in body["case"]["procedures"]["items"][0]["variantes"][0]["eligibility"]["checks"]}
+    assert checks["mezzanines_not_allowed"]["status"] == "not_met"
+    assert checks["mezzanines_not_allowed"]["origin"] == "declared"
+
+
+def test_dato_del_formulario_del_expediente_actualiza_el_mismo_caso_y_queda_en_el_chat(chat):
+    chat = _with_eligibility(chat)
+    first = chat.send(QUERY)
+    chat.send("Para llevar, 40 m2", first["conversation_id"])
+    cid = uuid.UUID(first["conversation_id"])
+    result = asyncio.run(chat.service.apply_form_update(cid, {"surface_m2": 250.0, "has_mezzanine": False}, uuid.uuid4()))
+    assert {"field": "surface_m2", "before": 40.0, "after": 250.0, "origin": "form"} in result["changes"]
+    assert result["case_changed"] is True
+    assert chat.flow.calls[-1]["surface_m2"] == 250.0 and chat.flow.calls[-1]["premises"] == {"has_mezzanine": False}
+    turn = chat.conversations.turns[cid][-1]
+    assert turn["reply_kind"] == "message" and "formulario del expediente" in turn["reply_text"]
+    assert turn["llm_calls"] == 0 and turn["extraction"]["sources"]["surface_m2"] == "form"
+    # El panel del chat ve el origen del dato.
+    history = asyncio.run(chat.service.history(cid))
+    assert history["case_fields"]["surface_m2"] == {"value": 250.0, "origin": "form"}

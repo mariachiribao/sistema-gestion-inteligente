@@ -120,8 +120,8 @@ class Conversations:
     async def recent_messages(self, cid, max_turns):
         return [(t["user_message"], t["reply_text"]) for t in self.turns[cid][-max_turns:]]
 
-    async def count_model_calls_today(self, model):
-        return 0
+    async def count_calls_today_by_model(self, models):
+        return {m: 0 for m in models}
 
 
 class Runs:

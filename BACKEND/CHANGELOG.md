@@ -2,6 +2,31 @@
 
 Formato: una sección por versión, de la más reciente a la más antigua. Estado actual y pendientes → [docs/ESTADO.md](docs/ESTADO.md).
 
+## 0.6.0 — 25/11/2026 (en desarrollo)
+
+**Un solo modelo de caso: el panel cambia con el chat** (contratos `/territory` 1.3 y `chat-1.1`, aditivos).
+- Datos del local declarados (`premises`: entrepiso, tipo de ubicación, accesibilidad, productos excluidos, régimen específico, PH). Con el dato, cada condición `self_check` de la vía pasa a `met`/`not_met` con `origin: "declared"`; sin dato sigue "verificá vos". El chat los reconoce de forma determinista ("el local no tiene entrepiso", "está en una galería", "es PH") en `app/services/premises_extraction.py`.
+- Máximo efectivo de superficie: nuevo check `surface_max_effective_m2` cuando el Cuadro de Usos 3.3 de la mixtura es más estricto que los 200 m² de la vía (1.5.3 en mixtura 1: 100 m²). Las evaluaciones de compatibilidad traen `max_surface_m2`.
+- Costo estructurado con fuente: `procedure_variants.cost` (migración `20261125100000`): DDRR_E = "Gratuito, según la Ley Tarifaria vigente" (F-05). Sin dato, `null`.
+- `case_requirements` en `/territory`: requisitos y documentación agrupados en `required` / `conditional` / `self_check`, con estado y `pending` (qué dato desbloquea cada ítem).
+- `/chat`: `case_fields` (datos del caso con su origen: chat, form, document, system), `changes` (antes → ahora, para resaltar en el panel), `pending_checks` (datos del local por confirmar; la IA decide cuándo preguntarlos) y `address_not_found`.
+
+**Tramitación asistida: expediente simulado del trámite exprés 1.5.3** — contrato en [docs/api/EXPEDIENTE.md](docs/api/EXPEDIENTE.md).
+- El expediente es la conversación (`conversation_id`), con token propio (`X-SGI-Case-Token`, solo se guarda su sha256) y vencimiento de 72 h sin actividad (migración `20261125110000`).
+- Flujo declarativo versionado (`app/flows/ddrr_expres_1_5_3.v1.json`): 18 pasos de la guía del corpus en etapas A/B/C, documentos, declaraciones juradas, reglas con fuente, costo y derivaciones. Público en `GET /api/v1/flows/ddrr_expres_1_5_3`.
+- Reglas deterministas (`app/services/case_rules.py`): cruces de titular, DNI y CUIT (dígito verificador), dirección del contrato **por SMP** (USIG), vigencia, superficie, entrepiso, reglamento PH y condiciones del art. 23 a). La IA lee; las reglas deciden.
+- Lectura con IA multimodal (`app/services/document_extraction.py`): `LLMProvider.generate_json(attachments=…)`. Solo archivos del kit de muestra (lista blanca por sha256), caché por hash en `document_extractions`, cada lectura nueva cuenta en el tope diario. Los archivos no se guardan.
+- Kit de muestra ficticio (`sample_kit/`, `scripts/build_sample_kit.py`) con errores a propósito. Evaluación con Gemini real (`scripts/eval_extraction.py`): 24/24 campos, 5/5 errores detectados, p50 4,7 s.
+- Presentación simulada: certificados y oblea con la marca "SIMULACIÓN — sin validez oficial"; el QR solo codifica ese texto.
+- Nuevas variables: `CASE_FILES_ENABLED`, `CASE_FILE_TTL_HOURS` (72), `CASE_FILE_MAX_UPLOAD_BYTES` (4 MB), `CASE_FILES_KIT_ONLY` (`true`), `AI_EXTRACTION_TIMEOUT_SECONDS` (30), `RATE_LIMIT_CASE_FILES_PER_MINUTE` (30). Dependencia nueva: `python-multipart`.
+- `scripts/cleanup_cache.py` también borra expedientes vencidos.
+
+**Cierre para la demo (26/11/2026)**
+- **USIG por HTTPS caído** (el handshake TLS se corta; producción respondía 502 en `/territory`): `USIGClient` reintenta por HTTP si la conexión HTTPS falla y lo recuerda 10 minutos (datos públicos, sin credenciales). Mismo respaldo en la geocodificación inversa del frontend. Test `test_https_connect_failure_falls_back_to_http_and_remembers_it`.
+- Costo de la vía: el repositorio de trámites arma las variantes por dos caminos (mapeo del Anexo II y detalle); el primero no leía `cost` y el chat lo devolvía vacío. Corregido.
+- Migraciones `20261125100000` y `20261125110000` aplicadas y verificadas en Supabase local; integración local 8/8.
+- `scripts/smoke_demo.py`: recorre la demo completa por HTTP (chat → caso 1.5.3 → expediente → kit con error → corrección → presentación → checklist → cierre). Uso: `python -m scripts.smoke_demo --base-url <API>`.
+
 ## 0.5.0 — 23/11/2026
 
 **Chat conversacional (`POST /api/v1/chat`, `GET /api/v1/chat/{id}`)** — contrato en [docs/api/CHAT.md](docs/api/CHAT.md).
@@ -18,6 +43,13 @@ Formato: una sección por versión, de la más reciente a la más antigua. Estad
 - `GEMINI_BACKUP_MODEL` (`gemini-3.1-flash-lite`, otra cuota): responde si el principal falla o llega a su tope diario, en el chat y en el asistente. Tope propio: `AI_BACKUP_DAILY_LIMIT` (100). `ASSISTANT_DAILY_LLM_LIMIT` pasa a contar solo el modelo principal. Con ambos agotados, el chat sigue con el respaldo sin IA y el asistente responde `unavailable`.
 - Pausa por cuota: después de un 429, ese modelo falla al instante durante la espera que indica Gemini (60 s por defecto) y las llamadas pasan al respaldo sin gastar otro pedido.
 - Las llamadas JSON del chat fallan rápido (15 s, sin reintentos en el principal) para pasar al respaldo; antes heredaban 30 s × 3 intentos (un turno llegó a 49 s con errores 503 de Gemini).
+
+**Rendimiento del chat** (el primer smoke en Render tardó 19–24 s por turno):
+- Topes diarios en una sola consulta por turno (antes 8: 2 tablas × 2 modelos × 2 etapas).
+- Catálogo de rubros en memoria por 5 minutos (`ActivityRepository`, compartido con `/territory`): antes se recargaba completo en cada resolución, hasta 6 veces por turno.
+- Vía de trámite de las opciones en memoria; caso, historial y uso de la IA se leen en paralelo; sin lectura de historial en conversaciones nuevas.
+- El turno se guarda con una sola sentencia atómica (CTE) en autocommit: 1 viaje a la base en vez de 5 (~0,9 s → ~0,2 s desde Render).
+- `trace.stages_ms` en la respuesta y en el log (`load`, `extract`, `evaluate`, `state`, `reply`, `save`) para ver dónde se va el tiempo. En local, un turno tarda 1,3–1,9 s y casi todo es la respuesta de Gemini. En Render, tras estos cambios, 10–12 s: el resto es `evaluate` (flujo de `/territory`, 5–8 s) porque Render corre en Oregón y Supabase en São Paulo (~200 ms por consulta).
 
 **Evaluación con Gemini real** (`scripts/eval_chat.py`, `tests/chat_eval.jsonl`, 11 conversaciones / 20 turnos, sin base de datos): **20/20**, latencia p50 2,4 s. Cubre repregunta del rubro, respuesta libre ("se lo lleva caminando"), falta de dirección y de superficie, > 200 m² (la vía exprés no aplica), "¿y si pongo mesas?", pregunta antes de elegir (no inventa costos), fuera de alcance e inyección de instrucciones. Hallazgos corregidos:
   - "En Av. Corrientes 2500, para llevar" no resolvía el rubro (el alias se prueba ahora con cada fragmento del mensaje y la IA se consulta si queda una elección pendiente).

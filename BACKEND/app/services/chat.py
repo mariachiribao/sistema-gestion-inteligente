@@ -45,22 +45,74 @@ from app.services.chat_state import (
     activity_candidates,
     compute_state,
     empty_slots,
+    premises_from_slots,
     resolved_activity,
 )
 from app.services.geocoding import AddressNotFoundError
 from app.services.initial_query import extract_address, extract_surface_m2
 from app.services.input_interpreter import InputInterpreterError, InputInterpreterService
 from app.services.llm_budget import LLMBudget
+from app.services.premises_extraction import extract_premises
+from app.services.procedure_eligibility import PREMISES_FIELDS
 
 logger = logging.getLogger(__name__)
 
-CONTRACT_VERSION = "chat-1.0"
+CONTRACT_VERSION = "chat-1.1"
 _FRAGMENT_SPLIT = re.compile(r"[,.;:¿?¡!]|\s+(?:y|pero|aunque)\s+", re.IGNORECASE)
 CASE_FIELDS = ("address", "activity_code", "activity_text", "surface_m2", "street_width_m", "frontage_m")
+# Datos del caso que ve el panel (con su origen) y cuyos cambios se informan en `changes`.
+PANEL_FIELDS = ("address", "activity_code", "surface_m2", "street_width_m", "frontage_m", *PREMISES_FIELDS)
+ORIGINS_KEY = "_origins"
+
+
+async def _none() -> None:
+    return None
+
+
+async def _empty() -> list:
+    return []
 
 
 class ConversationNotFoundError(LookupError):
     pass
+
+
+def record_changes(
+    slots: dict[str, Any], before: dict[str, Any], *, origin: str, methods: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Registra el origen de cada dato que cambió y devuelve los cambios (para resaltar en el panel).
+
+    `origin`: chat | form | document | system. Entre chat y formulario gana el último valor
+    declarado, y el cambio queda en `changes` (antes → ahora).
+    """
+    origins = dict(slots.get(ORIGINS_KEY) or {})
+    now = datetime.now(timezone.utc).isoformat()
+    changes: list[dict[str, Any]] = []
+    for name, previous in before.items():
+        current = slots.get(name)
+        if current == previous:
+            continue
+        entry = {"origin": origin, "at": now}
+        if methods and methods.get(name):
+            entry["method"] = methods[name]
+        origins[name] = entry
+        changes.append({"field": name, "before": previous, "after": current, "origin": origin})
+    slots[ORIGINS_KEY] = origins
+    return changes
+
+
+def case_fields(slots: dict[str, Any]) -> dict[str, Any]:
+    """Datos del caso con su origen, para el panel. Sin valor = sin declarar."""
+    origins = slots.get(ORIGINS_KEY) or {}
+    result: dict[str, Any] = {}
+    for name in PANEL_FIELDS:
+        value = slots.get(name)
+        if name == "address" and slots.get("address_error"):
+            value = None
+        if value is None:
+            continue
+        result[name] = {"value": value, "origin": (origins.get(name) or {}).get("origin", "chat")}
+    return result
 
 
 @dataclass
@@ -72,16 +124,17 @@ class TurnExtraction:
     surface_m2: float | None = None
     street_width_m: float | None = None
     frontage_m: float | None = None
+    premises: dict[str, Any] = field(default_factory=dict)  # datos del local declarados
     intent: str | None = None
     message: str = ""
     sources: dict[str, str] = field(default_factory=dict)  # campo → deterministic | ai | choice
 
     def has_case_data(self) -> bool:
-        return any(getattr(self, name) is not None for name in CASE_FIELDS)
+        return bool(self.premises) or any(getattr(self, name) is not None for name in CASE_FIELDS)
 
     def as_dict(self) -> dict[str, Any]:
         data = {name: getattr(self, name) for name in CASE_FIELDS if getattr(self, name) is not None}
-        return {"accepted": data, "sources": self.sources, "intent": self.intent}
+        return {"accepted": {**data, **self.premises}, "sources": self.sources, "intent": self.intent}
 
 
 class ChatService:
@@ -107,7 +160,9 @@ class ChatService:
         self.mappings = mappings or ActivityTramiteMappingRepository()
         self.conversations = conversations or ConversationRepository()
         self.assistant_runs = assistant_runs or AssistantRepository()
-        self.budget = LLMBudget(settings, conversations=self.conversations, assistant_runs=self.assistant_runs)
+        self.budget = LLMBudget(settings, conversations=self.conversations)
+        # Vía de trámite por rubro (para las opciones): cambia solo con migraciones.
+        self._procedure_cache: dict[int, tuple[float, str | None]] = {}
 
     # ------------------------------------------------------------------ API
     async def handle(
@@ -119,6 +174,7 @@ class ChatService:
         request_id: uuid.UUID,
     ) -> dict[str, Any]:
         started = time.monotonic()
+        is_new = conversation_id is None
         if conversation_id is None:
             conversation = await self.conversations.create()
         else:
@@ -129,16 +185,27 @@ class ChatService:
         slots = {**empty_slots(), **(conversation.get("slots") or {})}
         pending = conversation.get("pending") or {}
         case_run_id = conversation.get("current_case_run_id")
-        case = await self.conversations.get_case(case_run_id) if case_run_id else None
+        timings: dict[str, int] = {}
+        mark = time.monotonic()
+        # Lecturas independientes en paralelo: caso vigente, historial y uso de la IA de hoy.
+        primaries = [self.settings.gemini_extract_model, self.settings.gemini_chat_model]
+        case, recent, usage = await asyncio.gather(
+            self.conversations.get_case(case_run_id) if case_run_id else _none(),
+            _empty() if is_new else self.conversations.recent_messages(
+                conversation_id, max(1, self.settings.assistant_max_history // 2)),
+            self.budget.usage(primaries) if self.llm else _none(),
+        )
+        # Modelos con tope disponible hoy: principal → respaldo. Vacío = respaldo determinista.
+        extract_models = self.budget.allowed(self.settings.gemini_extract_model, usage) if self.llm else []
+        reply_models = self.budget.allowed(self.settings.gemini_chat_model, usage) if self.llm else []
+        timings["load"] = int((time.monotonic() - mark) * 1000)
+        mark = time.monotonic()
 
         # Datos personales fuera antes de extraer, enviar a la IA o guardar.
         message, redacted = redact_personal_data(" ".join((message or "").split()))
         warnings: list[str] = ["PERSONAL_DATA_REDACTED"] if redacted else []
         models: list[str] = []  # un modelo por llamada al LLM (para los topes diarios)
         fallback: str | None = None
-        # Modelos con tope disponible hoy: principal → respaldo. Vacío = respaldo determinista.
-        extract_models = await self.budget.allowed_models(self.settings.gemini_extract_model) if self.llm else []
-        reply_models = await self.budget.allowed_models(self.settings.gemini_chat_model) if self.llm else []
 
         # 1-2. Extraer y validar
         options = [ChatOption(**o) for o in pending.get("options") or []]
@@ -172,8 +239,12 @@ class ChatService:
                 "pregunta" if resolved_activity(case) else "datos_del_caso"
             )
 
+        timings["extract"] = int((time.monotonic() - mark) * 1000)
+        mark = time.monotonic()
         # 3. Evaluar el caso si cambió algún dato
+        before_fields = {name: slots.get(name) for name in PANEL_FIELDS}
         changed = self._apply(extraction, slots)
+        field_changes = record_changes(slots, before_fields, origin="chat", methods=extraction.sources)
         case_changed = False
         previous_case = case
         linked_runs: list[uuid.UUID] = []
@@ -187,6 +258,8 @@ class ChatService:
                     linked_runs.append(case_run_id)
                 warnings.extend(w for w in new_case.get("warnings") or [] if w == "ACTIVITY_CONFIRMATION_REQUIRED")
 
+        timings["evaluate"] = int((time.monotonic() - mark) * 1000)
+        mark = time.monotonic()
         # 4. Estado determinista
         options = await self._options(case) if activity_candidates(case) else []
         state = compute_state(slots, case, options)
@@ -207,10 +280,11 @@ class ChatService:
             "alternatives": alternatives,
         }
 
+        timings["state"] = int((time.monotonic() - mark) * 1000)
+        mark = time.monotonic()
         # 5. Responder
         history = [
-            m for user_msg, reply in await self.conversations.recent_messages(
-                conversation_id, max(1, self.settings.assistant_max_history // 2))
+            m for user_msg, reply in recent
             for m in (ChatMessage("user", user_msg), ChatMessage("assistant", cites.strip_markers(reply)))
             if m.content
         ]
@@ -222,8 +296,12 @@ class ChatService:
             state.state == CASE_READY and not case_changed and extraction.intent == "pregunta" and message
         )
         if ask_assistant and case_run_id is not None:
+            summary = conversation.get("case_file_summary") or {}
+            question = message
+            if summary.get("paso_actual_titulo") and not message.startswith("Sobre el paso"):
+                question = f'Sobre el paso "{summary["paso_actual_titulo"]}" del trámite: {message}'[:1000]
             result = await self.assistant.answer(
-                query_run_id=case_run_id, question=message, request_id=request_id, history=history, persist=True,
+                query_run_id=case_run_id, question=question, request_id=request_id, history=history, persist=True,
             )
             assistant_run_id = result.query_run_id
             if assistant_run_id:
@@ -246,7 +324,8 @@ class ChatService:
                         system=CHAT_SYSTEM_PROMPT,
                         user=build_reply_input(state, history, message, case_changed=case_changed,
                                                changes=case_changes(previous_case, case) if case_changed else [],
-                                               intent=extraction.intent),
+                                               intent=extraction.intent,
+                                               case_file=conversation.get("case_file_summary")),
                         schema=ChatReply,
                         model=model,
                     )
@@ -282,6 +361,8 @@ class ChatService:
             ]
             reply = {"kind": kind, "text": text, "notices": notices, "citations": citations}
 
+        timings["reply"] = int((time.monotonic() - mark) * 1000)
+        mark = time.monotonic()
         llm_calls = len(models)
         if self.budget.backup_model and self.budget.backup_model in models:
             warnings.append("AI_BACKUP_MODEL_USED")
@@ -305,8 +386,9 @@ class ChatService:
             logger.exception("chat_turn_persist_failed request_id=%s", request_id)
             persistence = "unavailable"
 
-        logger.info("chat turn state=%s kind=%s missing=%s llm_calls=%d fallback=%s latency_ms=%d",
-                    state.state, reply["kind"], state.missing, llm_calls, fallback, latency_ms)
+        timings["save"] = int((time.monotonic() - mark) * 1000)
+        logger.info("chat turn state=%s kind=%s missing=%s llm_calls=%d fallback=%s latency_ms=%d stages_ms=%s",
+                    state.state, reply["kind"], state.missing, llm_calls, fallback, latency_ms, timings)
         return {
             "contract_version": CONTRACT_VERSION,
             "conversation_id": str(conversation_id),
@@ -317,12 +399,17 @@ class ChatService:
             "reply": reply,
             "quick_replies": quick_replies,
             "missing": state.missing,
+            "pending_checks": state.pending_checks,
+            "address_not_found": state.address_not_found,
+            "case_fields": case_fields(slots),
+            "changes": field_changes,
             "case_changed": case_changed,
             "case": case if case_changed else None,
             "warnings": list(dict.fromkeys(warnings)),
             "execution": {"ai_used": bool(used_models), "models": used_models, "fallback": fallback},
             "trace": {"query_run_id": str(assistant_run_id or case_run_id) if (assistant_run_id or case_run_id) else None,
-                      "persistence_status": persistence, "latency_ms": latency_ms},
+                      "persistence_status": persistence, "latency_ms": latency_ms,
+                      "stages_ms": timings},
         }
 
     async def history(self, conversation_id: uuid.UUID) -> dict[str, Any]:
@@ -338,7 +425,60 @@ class ChatService:
             "state": turns[-1]["state"] if turns else "collecting",
             "turns": turns,
             "case": case,
+            "case_fields": case_fields({**empty_slots(), **(conversation.get("slots") or {})}),
         }
+
+    async def apply_form_update(
+        self, conversation_id: uuid.UUID, updates: dict[str, Any], request_id: uuid.UUID,
+    ) -> dict[str, Any]:
+        """Datos del caso cargados en el formulario del expediente (mismo modelo que el chat).
+
+        Escribe los slots, reevalúa el caso con el mismo flujo determinista si cambió algo, y deja un
+        turno de sistema en la conversación ("dato actualizado desde el formulario") para que el chat
+        lo sepa. Entre chat y formulario gana el último valor declarado.
+        """
+        conversation = await self.conversations.get(conversation_id)
+        if conversation is None:
+            raise ConversationNotFoundError(str(conversation_id))
+        slots = {**empty_slots(), **(conversation.get("slots") or {})}
+        before = {name: slots.get(name) for name in PANEL_FIELDS}
+        for name, value in updates.items():
+            if name in PANEL_FIELDS:
+                slots[name] = value
+        changes = record_changes(slots, before, origin="form")
+        case_run_id = conversation.get("current_case_run_id")
+        case = await self.conversations.get_case(case_run_id) if case_run_id else None
+        if not changes:
+            return {"changes": [], "case": case, "case_changed": False}
+
+        linked: list[uuid.UUID] = []
+        case_changed = False
+        if slots.get("address") or slots.get("activity_code") or slots.get("activity_text"):
+            new_case = await self._evaluate(slots, request_id)
+            if new_case is not None:
+                case, case_changed = new_case, True
+                run_id = (new_case.get("trace") or {}).get("query_run_id")
+                if run_id:
+                    case_run_id = uuid.UUID(str(run_id))
+                    linked.append(case_run_id)
+        state = compute_state(slots, case)
+        labels = ", ".join(
+            f"{c['field']}: {c['before'] if c['before'] is not None else 'sin dato'} → {c['after']}" for c in changes
+        )
+        turn = {
+            "request_id": request_id, "user_message": "(formulario del expediente)", "choice_option_id": None,
+            "reply_kind": "message", "reply_text": f"Datos actualizados desde el formulario del expediente: {labels}.",
+            "quick_replies": [], "state": state.state, "missing": state.missing,
+            "extraction": {"accepted": {c["field"]: c["after"] for c in changes}, "sources": {c["field"]: "form" for c in changes},
+                           "intent": "datos_del_caso"},
+            "case_run_id": case_run_id if case_changed else None, "assistant_run_id": None,
+            "llm_calls": 0, "models": [], "fallback": None, "latency_ms": None,
+        }
+        await self.conversations.save_turn(
+            conversation_id=conversation_id, slots=slots, pending=conversation.get("pending") or {},
+            current_case_run_id=case_run_id, turn=turn, linked_run_ids=linked,
+        )
+        return {"changes": changes, "case": case, "case_changed": case_changed}
 
     # ------------------------------------------------------------ extracción
     async def _extract_deterministic(
@@ -364,6 +504,9 @@ class ChatService:
         surface = extract_surface_m2(message)
         if surface is not None:
             ex.surface_m2, ex.sources["surface_m2"] = surface, "deterministic"
+        for name, value in extract_premises(message).items():
+            if value != slots.get(name):
+                ex.premises[name], ex.sources[name] = value, "deterministic"
 
         if ex.activity_code is None:
             found = await self.activities.resolve_from_text(message)
@@ -438,6 +581,10 @@ class ChatService:
             if value is not None and value != slots.get(name):
                 slots[name] = value
                 changed = True
+        for name, value in ex.premises.items():
+            if value is not None and value != slots.get(name):
+                slots[name] = value
+                changed = True
         return changed
 
     # ------------------------------------------------------------- evaluación
@@ -455,6 +602,7 @@ class ChatService:
                 surface_m2=slots.get("surface_m2"),
                 street_width_m=slots.get("street_width_m"),
                 frontage_m=slots.get("frontage_m"),
+                premises=premises_from_slots(slots),
             )
         except (AddressNotFoundError, ValueError):
             # La dirección no existe o no se puede interpretar: se le pide revisarla.
@@ -473,11 +621,17 @@ class ChatService:
         options: list[ChatOption] = []
         for candidate in candidates:
             procedure = None
-            try:
-                mapping = await self.mappings.for_activity(int(candidate["id"]))
-                procedure = mapping.get("procedure_type_label")
-            except Exception:  # noqa: BLE001 - la vía es contexto, no bloquea la pregunta
-                logger.warning("chat_option_mapping_unavailable code=%s", candidate.get("code"))
+            activity_id = int(candidate["id"])
+            cached = self._procedure_cache.get(activity_id)
+            if cached and time.monotonic() - cached[0] < 300:
+                procedure = cached[1]
+            else:
+                try:
+                    mapping = await self.mappings.for_activity(activity_id)
+                    procedure = mapping.get("procedure_type_label")
+                    self._procedure_cache[activity_id] = (time.monotonic(), procedure)
+                except Exception:  # noqa: BLE001 - la vía es contexto, no bloquea la pregunta
+                    logger.warning("chat_option_mapping_unavailable code=%s", candidate.get("code"))
             options.append(ChatOption(option_id=str(candidate["code"]), code=str(candidate["code"]),
                                       name=str(candidate.get("name")), procedure=procedure))
         return options

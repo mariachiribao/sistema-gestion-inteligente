@@ -1,4 +1,9 @@
-"""Elimina entradas de caché USIG expiradas por lotes para controlar crecimiento."""
+"""Mantenimiento manual (Render Free no tiene cron): caché USIG vencido y expedientes vencidos.
+
+- `geocoding_cache`: entradas con `expires_at` vencido, por lotes.
+- Expedientes simulados (`conversations.case_file`): a las 72 h sin actividad se borran sus datos
+  (titular, documentos confirmados, token). La API también los purga de a 50 al crear uno nuevo.
+"""
 
 from __future__ import annotations
 
@@ -41,7 +46,16 @@ def main() -> None:
                 total += deleted
                 if deleted < args.batch_size:
                     break
+            cur.execute(
+                """
+                UPDATE public.conversations
+                SET case_file = NULL, case_token_hash = NULL, flow_version = NULL, expires_at = NULL
+                WHERE expires_at IS NOT NULL AND expires_at <= NOW()
+                """
+            )
+            case_files = cur.rowcount
         print(f"Entradas expiradas eliminadas: {total}")
+        print(f"Expedientes simulados vencidos borrados: {case_files}")
     finally:
         close_sync_pool()
 

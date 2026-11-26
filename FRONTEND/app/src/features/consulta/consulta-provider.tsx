@@ -1,299 +1,388 @@
 "use client"
 
-import { useState } from "react"
-import { ConsultaContext, type Punto, type UbicacionMapaModal } from "./consulta-context"
-import { ConsultaRespuesta } from "./types"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
-  consultarTerritorioConDatos,
-  extraerActividadDesdeTexto,
-  parseWithGroq,
+  ConsultaContext,
+  type ConsultaGuardadaItem,
+  type Interpretacion,
+  type MensajeChat,
+  type OpcionActividad,
+  type Punto,
+  type UbicacionMapaModal,
+  type VistaHero,
+} from "./consulta-context"
+import {
+  enviarChat,
+  obtenerConversacion,
   reverseGeocodeCoordenadas,
 } from "../main/actions"
+import {
+  variantFromChat,
+  variantFromError,
+  type BackendError,
+  type CaseData,
+  type CaseFieldValue,
+  type ChatResponse,
+  type FieldChange,
+  type ResponseVariant,
+} from "../caso/contract"
 
-function detectSurfaceM2(texto: string): number | null {
-  const match = texto.match(/(\d+(?:[.,]\d+)?)\s*(?:m2|m²|metros\s*cuadrados|mts2|mts²)/i)
-  if (!match) return null
-  const val = parseFloat(match[1].replace(",", "."))
-  return Number.isFinite(val) && val > 0 ? val : null
+// La conversación vive en el servidor; el navegador solo guarda su id (por pestaña).
+const STORAGE_CONVERSATION_ID_KEY = "tadia_conversation_id_v2"
+const STORAGE_CONSULTAS_KEY = "tadia_consultas_v2"
+
+const COORDS_DEFAULT: Punto = { lat: -34.603722, lng: -58.381592 }
+
+function leerStorage(key: string): string | null {
+  if (typeof window === "undefined") return null
+  try {
+    return window.sessionStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function escribirStorage(key: string, value: string | null) {
+  if (typeof window === "undefined") return
+  try {
+    if (value === null) window.sessionStorage.removeItem(key)
+    else window.sessionStorage.setItem(key, value)
+  } catch {
+    // Storage bloqueado (modo privado): la página sigue funcionando sin recordar la consulta.
+  }
+}
+
+function leerConsultasGuardadas(): ConsultaGuardadaItem[] {
+  try {
+    const parsed = JSON.parse(leerStorage(STORAGE_CONSULTAS_KEY) ?? "[]")
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function nuevoId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+/** Actividad y dirección del caso tal como las validó el backend (nunca inventadas). */
+export function interpretacionDelCaso(caso: CaseData | null): Interpretacion {
+  const activity =
+    caso?.activity?.code && caso.activity.status !== "ambiguous" && caso.activity.status !== "not_found"
+      ? `${caso.activity.name ?? ""} (${caso.activity.code})`.trim()
+      : ""
+  const address = caso?.location?.address_normalized ?? caso?.location?.address_input ?? ""
+  return { activity, address }
+}
+
+function vistaDesdeChat(chat: ChatResponse, caso: CaseData | null): VistaHero {
+  if (chat.reply.kind === "out_of_scope" || chat.reply.kind === "unavailable") return "error"
+  if (chat.missing.includes("address") && !chat.address_not_found) return "falta_ubicacion"
+  if (chat.state === "case_ready" && caso?.location) return "interpretacion"
+  return "aclaracion"
 }
 
 export function ConsultaProvider({ children }: { children: React.ReactNode }) {
   const [texto, setTexto] = useState("")
   const [cargando, setCargando] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [resultado, setResultado] = useState<string | null>(null)
-  const [radius, setRadius] = useState(0.3)
 
-  const COORDS_DEFAULT: Punto = {
-    lat: -34.603722,
-    lng: -58.381592,
-  }
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [chat, setChat] = useState<ChatResponse | null>(null)
+  const [caso, setCaso] = useState<CaseData | null>(null)
+  const [caseFields, setCaseFields] = useState<Record<string, CaseFieldValue>>({})
+  const [cambios, setCambios] = useState<FieldChange[]>([])
+  const [mensajes, setMensajes] = useState<MensajeChat[]>([])
+
+  const [vistaHero, setVistaHero] = useState<VistaHero>("idle")
+  const [variante, setVariante] = useState<ResponseVariant | null>(null)
+  const [errorBackend, setErrorBackend] = useState<BackendError | null>(null)
+  const [reintentarEn, setReintentarEn] = useState<number | null>(null)
+
+  const [consultaIniciada, setConsultaIniciada] = useState(false)
   const [punto, setPunto] = useState<Punto>(COORDS_DEFAULT)
-
-  const [pendiente, setPendiente] = useState<ConsultaRespuesta | null>(null)
-  const [consultaConfirmada, setConsultaConfirmada] = useState<ConsultaRespuesta | null>(null)
-  const [consultaIniciada, setConsultaIniciada] = useState<boolean>(false)
+  const [radius, setRadius] = useState(0.3)
+  const [placesRefreshKey, setPlacesRefreshKey] = useState(0)
   const [ubicacionMapaModal, setUbicacionMapaModal] = useState<UbicacionMapaModal | null>(null)
 
-  const [placesRefreshKey, setPlacesRefreshKey] = useState(0)
+  const [consultasGuardadas, setConsultasGuardadas] = useState<ConsultaGuardadaItem[]>(() => leerConsultasGuardadas())
+  const enVuelo = useRef(false)
 
-  async function onConsultar(e?: React.FormEvent) {
-    if (e) e.preventDefault();
-
-    const consultaLimpia = texto.trim();
-    if (!consultaLimpia) {
-      setError("Por favor, ingresá qué actividad deseás realizar y en qué dirección de la Ciudad.");
-      return;
+  // ---------------------------------------------------------------- persistencia
+  const restaurar = useCallback(async (id: string) => {
+    const res = await obtenerConversacion(id)
+    if (!res.ok) {
+      escribirStorage(STORAGE_CONVERSATION_ID_KEY, null)
+      return
     }
-
-    setError(null);
-    setCargando(true);
-    setConsultaConfirmada(null);
-    setPendiente(null);
-
-    try {
-      const parsed = await parseWithGroq(consultaLimpia);
-
-      if (parsed.error) {
-        throw new Error(parsed.error);
-      }
-
-      if (parsed.actividad && !parsed.direccion) {
-        throw new Error(
-          `Identificamos la actividad "${parsed.actividad}", pero falta la ubicación. Agregá la calle y altura en tu consulta (ej.: "${consultaLimpia} en Av. Corrientes 2500") o seleccioná el punto en el mapa de abajo.`
-        );
-      }
-
-      if (!parsed.actividad && parsed.direccion) {
-        throw new Error(
-          `Identificamos la dirección "${parsed.direccion}", pero falta indicar qué actividad comercial querés realizar (ej.: "Quiero abrir una cafetería en ${parsed.direccion}").`
-        );
-      }
-
-      if (!parsed.actividad || !parsed.direccion) {
-        throw new Error(
-          "Falta información para analizar el caso: indicá tanto la actividad comercial como la dirección (calle y altura en CABA)."
-        );
-      }
-
-      setPendiente({
-        query_id: "temp",
-        answer: "",
-        activity: parsed.actividad,
-        address: parsed.direccion,
-        surface_m2: parsed.superficie_m2 ?? detectSurfaceM2(consultaLimpia),
-        location: {
-          latitude: 0,
-          longitude: 0,
-          smp: null,
-        },
-        territory: undefined,
-        procedures: [],
-        evidence: [],
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Ocurrió un error inesperado al realizar la consulta.");
-    } finally {
-      setCargando(false);
+    const data = res.data as typeof res.data & {
+      turns?: { message: string; reply: { kind: ChatResponse["reply"]["kind"]; text: string } }[]
     }
-  }
+    setConversationId(id)
+    setCaso(data.case)
+    setCaseFields(data.case_fields ?? {})
+    setCambios([])
+    setMensajes(
+      (data.turns ?? []).flatMap((t) => [
+        ...(t.message ? [{ id: nuevoId(), rol: "persona" as const, texto: t.message }] : []),
+        { id: nuevoId(), rol: "tadia" as const, texto: t.reply.text, kind: t.reply.kind },
+      ])
+    )
+    const loc = data.case?.location
+    if (loc?.latitude && loc?.longitude) setPunto({ lat: loc.latitude, lng: loc.longitude })
+    setVistaHero(data.state === "case_ready" && data.case?.location ? "interpretacion" : "idle")
+  }, [])
 
-  async function confirmarConsulta() {
-    if (!pendiente) return;
+  useEffect(() => {
+    const guardado = leerStorage(STORAGE_CONVERSATION_ID_KEY)
+    // Se restaura fuera del render inicial (lee el backend: GET /chat/{id}).
+    if (guardado) void Promise.resolve().then(() => restaurar(guardado))
+  }, [restaurar])
 
-    setCargando(true);
-    setError(null);
+  useEffect(() => {
+    escribirStorage(STORAGE_CONVERSATION_ID_KEY, conversationId)
+  }, [conversationId])
 
-    try {
-      const actividad = pendiente.activity ?? "";
-      const direccion = pendiente.address ?? "";
-      const superficieM2 = pendiente.surface_m2 ?? detectSurfaceM2(texto);
-      const latGuardada = pendiente.location?.latitude;
-      const lngGuardada = pendiente.location?.longitude;
+  useEffect(() => {
+    escribirStorage(STORAGE_CONSULTAS_KEY, JSON.stringify(consultasGuardadas))
+  }, [consultasGuardadas])
 
-      try {
-        const respuesta = await consultarTerritorioConDatos(
-          actividad,
-          direccion,
-          superficieM2
-        );
-        const lat = respuesta?.location?.latitude || latGuardada;
-        const lng = respuesta?.location?.longitude || lngGuardada;
+  // Cuenta regresiva de "probá de nuevo en N s" (429 o IA sin cuota).
+  useEffect(() => {
+    if (!reintentarEn || reintentarEn <= 0) return
+    const timer = setTimeout(() => setReintentarEn((s) => (s && s > 1 ? s - 1 : null)), 1000)
+    return () => clearTimeout(timer)
+  }, [reintentarEn])
 
-        if (!lat || !lng) {
-          throw new Error("No se encontraron coordenadas válidas");
-        }
-
-        if (superficieM2 && !respuesta.surface_m2) {
-          respuesta.surface_m2 = superficieM2;
-        }
-
-        setConsultaConfirmada(respuesta);
-        setResultado(respuesta.answer || "Consulta procesada con éxito.");
-        setPunto({ lat, lng });
-        setPendiente(null);
-        setConsultaIniciada(true);
-        setPlacesRefreshKey((k) => k + 1);
-      } catch (backendErr) {
-        if (latGuardada && lngGuardada) {
-          setConsultaConfirmada({
-            query_id: "mapa",
-            activity: actividad,
-            address: direccion,
-            surface_m2: superficieM2,
-            location: {
-              latitude: latGuardada,
-              longitude: lngGuardada,
-              smp: null,
-            },
-          });
-          setResultado("Consulta procesada con ubicación seleccionada en el mapa.");
-          setPunto({ lat: latGuardada, lng: lngGuardada });
-          setPendiente(null);
-          setConsultaIniciada(true);
-          setPlacesRefreshKey((k) => k + 1);
-        } else {
-          throw backendErr;
-        }
+  function guardarConsulta(convId: string, nuevoCaso: CaseData | null, textoConsulta: string) {
+    const { activity, address } = interpretacionDelCaso(nuevoCaso)
+    setConsultasGuardadas((prev) => {
+      const existente = prev.find((c) => c.conversationId === convId)
+      const item: ConsultaGuardadaItem = {
+        id: convId,
+        conversationId: convId,
+        textoConsulta: existente?.textoConsulta || textoConsulta,
+        activity: activity || existente?.activity || "",
+        address: address || existente?.address || "",
+        titulo: "",
+        actualizadoEn: new Date().toISOString(),
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al confirmar");
-    } finally {
-      setCargando(false);
-      setPendiente(null);
-    }
-  }
-
-  async function seleccionarUbicacionEnMapa(lat: number, lng: number) {
-    setPunto({ lat, lng });
-    setError(null);
-    setUbicacionMapaModal({
-      lat,
-      lng,
-      direccion: null,
-      cargandoDireccion: true,
-    });
-
-    const direccion = await reverseGeocodeCoordenadas(lat, lng);
-    setUbicacionMapaModal((actual) => {
-      if (!actual || actual.lat !== lat || actual.lng !== lng) return actual;
-      return {
-        ...actual,
-        direccion,
-        cargandoDireccion: false,
-      };
-    });
-  }
-
-  function cerrarUbicacionMapaModal() {
-    setUbicacionMapaModal(null);
-  }
-
-  async function confirmarActividadEnMapa(actividadTexto: string) {
-    if (!ubicacionMapaModal) return;
-
-    setCargando(true);
-    setError(null);
-
-    try {
-      const { lat, lng, direccion: dirYaCalculada } = ubicacionMapaModal;
-      const [actividadExtraida, direccionFinal] = await Promise.all([
-        extraerActividadDesdeTexto(actividadTexto),
-        dirYaCalculada
-          ? Promise.resolve(dirYaCalculada)
-          : reverseGeocodeCoordenadas(lat, lng),
-      ]);
-
-      const actividad = actividadExtraida || actividadTexto.trim();
-      const direccion = direccionFinal || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-      const surfaceM2 = detectSurfaceM2(actividadTexto);
-
-      setTexto(`${actividadTexto.trim()} en ${direccion}`);
-      setUbicacionMapaModal(null);
-
-      setPendiente({
-        query_id: "temp-mapa",
-        answer: "",
-        activity: actividad,
-        address: direccion,
-        surface_m2: surfaceM2,
-        location: {
-          latitude: lat,
-          longitude: lng,
-          smp: null,
-        },
-        territory: undefined,
-        procedures: [],
-        evidence: [],
-      });
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "No se pudo procesar la ubicación seleccionada."
-      );
-    } finally {
-      setCargando(false);
-    }
-  }
-
-  async function updateMap() {
-    if (!punto?.lat || !punto?.lng) return
-
-    const latPrueba = -34.6037 + Math.random() * 0.01
-    const lngPrueba = -58.3816 + Math.random() * 0.01
-
-    setPunto({
-      lat: latPrueba,
-      lng: lngPrueba,
+      item.titulo =
+        [item.activity, item.address].filter(Boolean).join(" — ") ||
+        item.textoConsulta.slice(0, 60) ||
+        `Consulta ${convId.slice(0, 8)}`
+      return [item, ...prev.filter((c) => c.conversationId !== convId)].slice(0, 20)
     })
+  }
 
-    setPlacesRefreshKey((k) => k + 1)
-
-    if (texto.trim()) {
-      await onConsultar()
+  // ---------------------------------------------------------------- chat
+  async function enviarMensaje(mensaje: string, opcion: OpcionActividad | null = null): Promise<ChatResponse | null> {
+    const limpio = mensaje.trim()
+    if (!limpio && !opcion) {
+      // Hero E / estado "Campo vacío": validación local, sin llamar al backend.
+      setVariante("campo_vacio")
+      setErrorBackend(null)
+      setVistaHero("error")
+      return null
     }
+    if (enVuelo.current) return null
+    enVuelo.current = true
+    setCargando(true)
+    setErrorBackend(null)
+    setVariante(null)
+    if (!consultaIniciada) setVistaHero("cargando")
+    setMensajes((prev) => [...prev, { id: nuevoId(), rol: "persona", texto: opcion?.label ?? limpio }])
+
+    try {
+      const res = await enviarChat({
+        conversation_id: conversationId,
+        message: opcion ? "" : limpio,
+        choice: opcion ? { option_id: opcion.optionId } : null,
+      })
+      if (!res.ok) {
+        setErrorBackend(res.error)
+        setVariante(variantFromError(res.error))
+        setReintentarEn(res.error.retryAfterSeconds ?? null)
+        setVistaHero("error")
+        setMensajes((prev) => [...prev, { id: nuevoId(), rol: "tadia", texto: res.error.message, error: true }])
+        return null
+      }
+
+      const data = res.data
+      const nuevoCaso = data.case ?? caso // `case` llega solo cuando cambió: si no, sigue el último.
+      if (data.conversation_id !== conversationId) setConversationId(data.conversation_id)
+      setChat(data)
+      setCaso(nuevoCaso)
+      setCaseFields(data.case_fields ?? {})
+      setCambios(data.changes ?? [])
+      setVariante(variantFromChat(data))
+      setReintentarEn(data.reply.retry_after_seconds ?? null)
+      setMensajes((prev) => [
+        ...prev,
+        {
+          id: nuevoId(),
+          rol: "tadia",
+          texto: data.reply.text,
+          kind: data.reply.kind,
+          citas: data.reply.citations,
+          avisos: data.reply.notices,
+        },
+      ])
+      const loc = nuevoCaso?.location
+      if (data.case && loc?.latitude && loc?.longitude) {
+        setPunto({ lat: loc.latitude, lng: loc.longitude })
+        setPlacesRefreshKey((k) => k + 1)
+      }
+      if (!consultaIniciada) setVistaHero(vistaDesdeChat(data, nuevoCaso))
+      guardarConsulta(data.conversation_id, nuevoCaso, limpio || opcion?.label || "")
+      return data
+    } finally {
+      enVuelo.current = false
+      setCargando(false)
+    }
+  }
+
+  async function refrescarCaso() {
+    if (!conversationId) return
+    const res = await obtenerConversacion(conversationId)
+    if (!res.ok) return
+    const anteriores = caseFields
+    const nuevos = res.data.case_fields ?? {}
+    setCaso(res.data.case)
+    setCaseFields(nuevos)
+    // Lo que cambió desde el formulario se resalta igual que lo dicho en el chat.
+    setCambios(
+      Object.entries(nuevos)
+        .filter(([campo, dato]) => anteriores[campo]?.value !== dato.value)
+        .map(([campo, dato]) => ({ field: campo, before: anteriores[campo]?.value ?? null, after: dato.value, origin: dato.origin }))
+    )
+  }
+
+  async function consultar(e?: React.FormEvent) {
+    e?.preventDefault()
+    const enviado = await enviarMensaje(texto)
+    if (enviado) setTexto("")
+  }
+
+  async function seleccionarOpcionActividad(opcion: OpcionActividad) {
+    await enviarMensaje("", opcion)
+  }
+
+  // ---------------------------------------------------------------- navegación
+  function confirmarConsulta(e?: React.FormEvent) {
+    e?.preventDefault()
+    if (!caso?.location) return
+    setConsultaIniciada(true)
+    setPlacesRefreshKey((k) => k + 1)
   }
 
   function editar() {
-    setPendiente(null)
+    setVistaHero("aclaracion")
   }
 
   function volverAConsulta() {
     setConsultaIniciada(false)
-    setPendiente(null)
+    setVistaHero(caso?.location && chat?.state !== "collecting" ? "interpretacion" : "idle")
   }
 
-  function cambiarTexto(value: string) {
-    setTexto(value)
-    if (error) setError(null)
+  function nuevaConsulta() {
+    setConversationId(null)
+    setChat(null)
+    setCaso(null)
+    setCaseFields({})
+    setCambios([])
+    setMensajes([])
+    setTexto("")
+    setVariante(null)
+    setErrorBackend(null)
+    setVistaHero("idle")
+    setConsultaIniciada(false)
+    setPunto(COORDS_DEFAULT)
   }
+
+  function seleccionarConsulta(id: string) {
+    const encontrada = consultasGuardadas.find((c) => c.id === id)
+    if (!encontrada) return
+    nuevaConsulta()
+    void restaurar(encontrada.conversationId)
+  }
+
+  function eliminarConsulta(id: string) {
+    setConsultasGuardadas((prev) => prev.filter((c) => c.id !== id))
+    if (conversationId === id) nuevaConsulta()
+  }
+
+  // ---------------------------------------------------------------- mapa (Hero D: "Ver mapa")
+  async function seleccionarUbicacionEnMapa(lat: number, lng: number) {
+    setPunto({ lat, lng })
+    setUbicacionMapaModal({ lat, lng, direccion: null, cargandoDireccion: true })
+    const direccion = await reverseGeocodeCoordenadas(lat, lng)
+    setUbicacionMapaModal((actual) =>
+      actual && actual.lat === lat && actual.lng === lng
+        ? { ...actual, direccion, cargandoDireccion: false }
+        : actual
+    )
+  }
+
+  function cerrarUbicacionMapaModal() {
+    setUbicacionMapaModal(null)
+  }
+
+  async function usarUbicacionDelMapa() {
+    const direccion = ubicacionMapaModal?.direccion
+    if (!direccion) return
+    setUbicacionMapaModal(null)
+    // La dirección la valida el backend con USIG, igual que si la persona la escribiera.
+    await enviarMensaje(`El local está en ${direccion}`)
+  }
+
+  const interpretacion = interpretacionDelCaso(caso)
+  const pendiente = vistaHero === "interpretacion" && (interpretacion.activity || interpretacion.address) ? interpretacion : null
+  const ultimaTadia = [...mensajes].reverse().find((m) => m.rol === "tadia")
 
   return (
     <ConsultaContext.Provider
       value={{
         texto,
+        setTexto,
         cargando,
-        error,
-        resultado,
-        punto,
+        conversationId,
+        chat,
+        caso,
+        caseFields,
+        cambios,
+        mensajes,
+        replyText: ultimaTadia && !ultimaTadia.error ? ultimaTadia.texto : null,
+        opcionesActividad: (chat?.quick_replies ?? []).map((q) => ({ label: q.label, optionId: q.option_id })),
+        enviarMensaje,
+        refrescarCaso,
+        consultar,
+        seleccionarOpcionActividad,
+        vistaHero,
+        variante,
+        error: errorBackend?.message ?? null,
+        errorBackend,
+        reintentarEn,
         pendiente,
-        consultaConfirmada,
+        consultaConfirmada: consultaIniciada ? caso : null,
         consultaIniciada,
-        ubicacionMapaModal,
-        placesRefreshKey,
+        confirmarConsulta,
+        editar,
+        volverAConsulta,
+        nuevaConsulta,
+        punto,
         radius,
         setRadius,
-        setPendiente,
-        setTexto: cambiarTexto,
-        consultar: onConsultar,
-        editar,
-        confirmarConsulta,
+        placesRefreshKey,
+        ubicacionMapaModal,
         seleccionarUbicacionEnMapa,
         cerrarUbicacionMapaModal,
-        confirmarActividadEnMapa,
-        updateMap,
-        volverAConsulta,
+        usarUbicacionDelMapa,
+        consultasGuardadas,
+        consultaActivaId: conversationId,
+        seleccionarConsulta,
+        eliminarConsulta,
       }}
     >
       {children}

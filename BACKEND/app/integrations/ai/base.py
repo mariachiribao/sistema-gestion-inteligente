@@ -82,6 +82,19 @@ class LLMResult:
 
 
 @dataclass(frozen=True, slots=True)
+class Attachment:
+    """Archivo para un modelo multimodal (p. ej. un PDF o una imagen del kit de muestra).
+
+    Los logs y los errores nunca incluyen `data`: solo el tipo y el tamaño."""
+
+    mime_type: str
+    data: bytes
+
+    def __repr__(self) -> str:  # sin contenido en trazas ni logs
+        return f"Attachment(mime_type={self.mime_type!r}, size={len(self.data)})"
+
+
+@dataclass(frozen=True, slots=True)
 class EmbeddingInput:
     """Documento a embeber. `title` ayuda a ubicar el fragmento (ruta de encabezados)."""
 
@@ -112,10 +125,12 @@ class LLMProvider(Protocol):
         model: str | None = None,
         timeout_seconds: float | None = None,
         max_retries: int | None = None,
+        attachments: list[Attachment] | None = None,
     ) -> ModelT:
         """Salida estructurada validada contra `schema` (pydantic). Lanza AIOutputError si no cumple.
 
-        `max_retries=0` para fallar rápido y pasar a otro modelo (chat interactivo)."""
+        `max_retries=0` para fallar rápido y pasar a otro modelo (chat interactivo).
+        `attachments`: archivos para modelos multimodales (extracción de documentos)."""
         ...
 
     async def close(self) -> None: ...

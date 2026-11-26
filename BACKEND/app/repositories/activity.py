@@ -6,6 +6,7 @@ actividad al nivel de coincidencia elegido, devuelve ambigüedad explícita.
 from __future__ import annotations
 
 import re
+import time
 import unicodedata
 from typing import Any
 
@@ -40,9 +41,27 @@ def normalize_activity_search(value: str) -> str:
 
 
 class ActivityRepository:
-    """Catálogo en memoria por request; los datos canónicos permanecen en PostgreSQL."""
+    """Catálogo de rubros y alias, cacheado en memoria por `CATALOG_TTL_SECONDS`.
+
+    Los datos canónicos permanecen en PostgreSQL y solo cambian con migraciones; el caché evita
+    recargar el catálogo completo (325 rubros + alias) en cada resolución: un turno del chat
+    resuelve varias veces y cada consulta viaja de Render a Supabase.
+    """
+
+    CATALOG_TTL_SECONDS = 300.0
+
+    def __init__(self) -> None:
+        self._catalog_cache: tuple[float, list[dict[str, Any]]] | None = None
 
     async def _catalog(self) -> list[dict[str, Any]]:
+        cached = getattr(self, "_catalog_cache", None)
+        if cached and time.monotonic() - cached[0] < self.CATALOG_TTL_SECONDS:
+            return cached[1]
+        rows = await self._load_catalog()
+        self._catalog_cache = (time.monotonic(), rows)
+        return rows
+
+    async def _load_catalog(self) -> list[dict[str, Any]]:
         async with connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 """

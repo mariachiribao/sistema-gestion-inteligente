@@ -90,7 +90,7 @@ class AssistantService:
         self.rag = rag or RagRepository()
         self.runs = runs or AssistantRepository()
         self.models = models or AIModelRepository()
-        self.budget = budget or LLMBudget(settings, conversations=ConversationRepository(), assistant_runs=self.runs)
+        self.budget = budget or LLMBudget(settings, conversations=ConversationRepository())
 
     async def answer(
         self,

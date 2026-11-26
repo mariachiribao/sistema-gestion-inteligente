@@ -24,7 +24,9 @@ export function MapLoader({
   territoryData,
 }: MapLoaderProps) {
   const { radius: committedRadius } = useConsulta()
-  const [Mapa, setMapa] = useState<ComponentType<MapProps & { onMapLoad?: (map: MapLibreMap) => void }> | null>(null)
+  const [Mapa, setMapa] = useState<ComponentType<
+    MapProps & { onMapLoad?: (map: MapLibreMap) => void }
+  > | null>(null)
   const [mapReady, setMapReady] = useState(false)
   const mapRef = useRef<MapLibreMap | null>(null)
 
@@ -38,7 +40,17 @@ export function MapLoader({
     : { data: null, loading: false, error: null }
 
   useEffect(() => {
-    import("./Map").then((m) => setMapa(() => m.AddressMap))
+    let active = true
+    import("./Map")
+      .then((m) => {
+        if (active) setMapa(() => m.AddressMap)
+      })
+      .catch((err) => {
+        console.error("Error cargando ./Map:", err)
+      })
+    return () => {
+      active = false
+    }
   }, [])
 
   useAnalysisLayers(
@@ -59,14 +71,26 @@ export function MapLoader({
     placesLayerEnabled && mapReady
   )
 
-  if (!Mapa) return <div style={{ width: "100%", height }} />
+  const isTailwindHeightClass =
+    typeof height === "string" &&
+    (/^h-/.test(height.trim()) || /\bh-/.test(height))
+
+  const wrapperClassName = `relative w-full ${
+    isTailwindHeightClass ? height : ""
+  }`.trim()
+
+  const wrapperStyle = isTailwindHeightClass ? undefined : { height }
+
+  if (!Mapa) {
+    return <div className={wrapperClassName} style={wrapperStyle} />
+  }
 
   return (
-    <div className="relative w-full" style={{ height }}>
+    <div className={wrapperClassName} style={wrapperStyle}>
       <Mapa
         lat={lat}
         lng={lng}
-        height={height}
+        height={isTailwindHeightClass ? "100%" : height}
         offsetCenterRight={Boolean(analysisLayers)}
         onLocationClick={onLocationClick}
         onMapLoad={(map) => {
@@ -78,7 +102,11 @@ export function MapLoader({
       {placesLayerEnabled && (
         <>
           <MapCoverLoader loading={loading} />
-          <MapStatusBadge loading={loading} error={error} count={data?.features.length} />
+          <MapStatusBadge
+            loading={loading}
+            error={error}
+            count={data?.features.length}
+          />
 
           {onRadiusChange && onRadiusCommit && (
             <MapRadiusControl

@@ -134,9 +134,45 @@ class FakeChatService:
         return {"conversation_id": str(conversation_id), "turns": [], "case": None}
 
 
+class FakeCaseFileService:
+    """Registra las llamadas del expediente y devuelve una vista mínima (o lanza el error indicado)."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple]] = []
+        self.error: Exception | None = None
+
+    async def _record(self, name, *args):
+        self.calls.append((name, args))
+        if self.error:
+            raise self.error
+        return {"conversation_id": str(args[0]), "state": "A_in_progress"}
+
+    async def create(self, cid):
+        return await self._record("create", cid) | {"token": "t0k3n", "token_header": "X-SGI-Case-Token"}
+
+    async def get(self, cid, token):
+        return await self._record("get", cid, token)
+
+    async def update(self, cid, token, body, request_id):
+        return await self._record("update", cid, token, body)
+
+    async def upload(self, cid, token, slot, data):
+        return await self._record("upload", cid, token, slot, len(data))
+
+    async def delete_document(self, cid, token, slot):
+        return await self._record("delete_document", cid, token, slot)
+
+    async def submit(self, cid, token):
+        return await self._record("submit", cid, token)
+
+    async def close(self, cid, token):
+        await self._record("close", cid, token)
+
+
 @pytest.fixture
 def fakes():
     return {
+        "case_files": FakeCaseFileService(),
         "chat": FakeChatService(),
         "assistant": FakeAssistantService(),
         "flow": FakeTerritoryFlow(),
@@ -160,6 +196,7 @@ def client(fakes, monkeypatch):
         "source_repository": FakeSourceRepository(),
         "assistant_service": fakes["assistant"],
         "chat_service": fakes["chat"],
+        "case_file_service": fakes["case_files"],
         # Límite holgado por defecto; los tests de rate limit instalan uno propio.
         "rate_limiter": SlidingWindowRateLimiter(limits_per_minute={}, default_per_minute=10_000),
     }

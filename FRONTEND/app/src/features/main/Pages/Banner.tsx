@@ -39,12 +39,7 @@ export function Banner() {
           <div className="w-full max-w-lg px-1 sm:px-2 md:max-w-xl lg:max-w-2xl">
             <FormularioConsulta2 />
           </div>
-        </div>
-
-        {/* Pie del hero */}
-        <span className="pb-1 text-[10px] uppercase tracking-widest text-white/75 sm:text-[11px]">
-          DESLIZÁ PARA CONOCER EL PROCESO ↓
-        </span>
+        </div>   
       </section>
     </AuroraBackground>
   )

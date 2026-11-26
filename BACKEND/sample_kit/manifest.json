@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "notice": "Documentos FICTICIOS para el simulador. No son documentos reales ni tienen validez.",
+  "persona": {
+    "nombre": "María",
+    "apellido": "Ejemplo Muestra",
+    "dni": "11111111",
+    "cuit": "27-11111111-7"
+  },
+  "local": {
+    "direccion": "Av. Corrientes 2500",
+    "superficie_m2": 40
+  },
+  "items": [
+    {
+      "id": "dni_ok",
+      "file": "dni_ok.pdf",
+      "slot": "dni",
+      "mime_type": "application/pdf",
+      "sha256": "914d34c88f1638cda34326830da6f37cf3eb4463c631bbe8e7d1e80da720c64c",
+      "size": 1761,
+      "description": "DNI correcto de la persona de muestra.",
+      "expected_errors": [],
+      "expected_fields": {
+        "nombre": "María",
+        "apellido": "Ejemplo Muestra",
+        "numero": "11111111"
+      }
+    },
+    {
+      "id": "constancia_ok",
+      "file": "constancia_ok.pdf",
+      "slot": "constancia",
+      "mime_type": "application/pdf",
+      "sha256": "a9caf29d742928442fac99f3745f91c22043c9a046762b5f7ab239e1779d050d",
+      "size": 1903,
+      "description": "Constancia con el CUIT de la titular.",
+      "expected_errors": [],
+      "expected_fields": {
+        "cuit": "27111111117",
+        "nombre": "María Ejemplo Muestra"
+      }
+    },
+    {
+      "id": "constancia_cuit_distinto",
+      "file": "constancia_cuit_distinto.pdf",
+      "slot": "constancia",
+      "mime_type": "application/pdf",
+      "sha256": "05b4736dd46e5c56f9da7b790521fc4164813a289dbfc945a507249ac4a47ecf",
+      "size": 1903,
+      "description": "Error a propósito: el CUIT no es el de la titular.",
+      "expected_errors": [
+        "constancia_cuit_matches_holder",
+        "cuit_contains_dni"
+      ],
+      "expected_fields": {
+        "cuit": "27222222228",
+        "nombre": "María Ejemplo Muestra"
+      }
+    },
+    {
+      "id": "contrato_ok",
+      "file": "contrato_ok.pdf",
+      "slot": "contrato",
+      "mime_type": "application/pdf",
+      "sha256": "ed5cbeee6871bb41a799e15521dd2e3fbbae505af36e61b4c41423f00c9fd99f",
+      "size": 1970,
+      "description": "Contrato vigente del local de Av. Corrientes 2500, 40 m².",
+      "expected_errors": [],
+      "expected_fields": {
+        "domicilio": "Av. Corrientes 2500",
+        "superficie_m2": 40,
+        "fin": "2029-09-30",
+        "menciona_entrepiso": false
+      }
+    },
+    {
+      "id": "contrato_otra_direccion",
+      "file": "contrato_otra_direccion.pdf",
+      "slot": "contrato",
+      "mime_type": "application/pdf",
+      "sha256": "5c9aa262555f502497b20198c8a2dd5e61920eabb94229aba750c1e3dce1c15a",
+      "size": 1970,
+      "description": "Error a propósito: el contrato es de otra dirección (otra parcela).",
+      "expected_errors": [
+        "contract_address_same_parcel"
+      ],
+      "expected_fields": {
+        "domicilio": "Av. Corrientes 2650",
+        "superficie_m2": 40,
+        "fin": "2029-09-30",
+        "menciona_entrepiso": false
+      }
+    },
+    {
+      "id": "contrato_vencido",
+      "file": "contrato_vencido.pdf",
+      "slot": "contrato",
+      "mime_type": "application/pdf",
+      "sha256": "0a310746794f72cdf4e69a8bf9797e5449f86d69339a964a0d031e911023659c",
+      "size": 1970,
+      "description": "Error a propósito: el contrato venció el 31/05/2026.",
+      "expected_errors": [
+        "contract_in_force"
+      ],
+      "expected_fields": {
+        "domicilio": "Av. Corrientes 2500",
+        "superficie_m2": 40,
+        "fin": "2026-05-31",
+        "menciona_entrepiso": false
+      }
+    },
+    {
+      "id": "contrato_entrepiso_240m2",
+      "file": "contrato_entrepiso_240m2.pdf",
+      "slot": "contrato",
+      "mime_type": "application/pdf",
+      "sha256": "d3850eb1924c5001ef070cd60be8a9c964e93544d44e54af5b95957480bdcca3",
+      "size": 2075,
+      "description": "Error a propósito: 240 m² (supera los 200 m² de la vía exprés) y con entrepiso.",
+      "expected_errors": [
+        "contract_surface_consistent",
+        "contract_mezzanine_consistent"
+      ],
+      "expected_fields": {
+        "domicilio": "Av. Corrientes 2500",
+        "superficie_m2": 240,
+        "fin": "2029-09-30",
+        "menciona_entrepiso": true
+      }
+    },
+    {
+      "id": "reglamento_ph",
+      "file": "reglamento_ph.pdf",
+      "slot": "reglamento",
+      "mime_type": "application/pdf",
+      "sha256": "a084148e053a32c64d91f80d6ad8181dc016a69db190ccc6e4ac059e9c103a21",
+      "size": 1753,
+      "description": "Reglamento de un PH que permite el uso comercial en planta baja.",
+      "expected_errors": [],
+      "expected_fields": {
+        "prohibe_actividad": "no"
+      }
+    }
+  ]
+}

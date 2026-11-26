@@ -61,3 +61,61 @@ def test_case_notice_for_unchosen_activity_and_non_applicable_procedure():
     warning, text = case_notice(over)
     assert warning == "CASE_PROCEDURE_NOT_APPLICABLE" and "250 m²" in text and "[caso]" not in text
     assert case_notice(build_case_context({"activity": {"code": "1.5.3", "confirmation_required": False}})) is None
+
+
+# --- 0.6.0: datos del local declarados y máximo efectivo del Cuadro 3.3 ---------------------
+
+EXPRES_FULL = {
+    **EXPRES,
+    "excluded_locations": ["galerías"],
+    "excluded_products": ["explosivos"],
+    "accessibility_compliance_required": True,
+    "activity_specific_regulation_may_exclude": True,
+}
+
+
+def test_declared_premises_turn_self_checks_into_met_or_not_met():
+    ok = evaluate_variant(EXPRES_FULL, surface_m2=40, catalogado=0, special_districts=[], premises={
+        "has_mezzanine": False, "location_type": "ninguna", "accessibility_compliant": True,
+        "sells_excluded_products": False, "requires_specific_regime": False})
+    assert ok["status"] == "no_blocking_condition_found"
+    assert "self_check" not in statuses(ok).values()
+    assert all(c.get("origin") == "declared" for c in ok["checks"]
+               if c["condition"] in ("mezzanines_not_allowed", "excluded_locations"))
+
+    mezzanine = evaluate_variant(EXPRES_FULL, surface_m2=40, catalogado=0, special_districts=[],
+                                 premises={"has_mezzanine": True})
+    assert mezzanine["status"] == "not_eligible" and statuses(mezzanine)["mezzanines_not_allowed"] == "not_met"
+    gallery = evaluate_variant(EXPRES_FULL, surface_m2=40, catalogado=0, special_districts=[],
+                               premises={"location_type": "galeria"})
+    assert statuses(gallery)["excluded_locations"] == "not_met"
+    # Sin declaración sigue siendo "verificá vos", con el campo que lo resuelve.
+    unknown = evaluate_variant(EXPRES_FULL, surface_m2=40, catalogado=0, special_districts=[])
+    check = next(c for c in unknown["checks"] if c["condition"] == "mezzanines_not_allowed")
+    assert check["status"] == "self_check" and check["field"] == "has_mezzanine"
+
+
+def test_effective_surface_uses_cuadro_3_3_cap_when_stricter():
+    compat_m1 = {"evaluations": [{"mixtura": 1, "max_surface_m2": 100.0, "status": "not_compatible"}]}
+    procedures = [{"name": "Exprés", "variantes": [{"code": "DDRR_E", "conditions": EXPRES}]}]
+    warnings = annotate_procedures(procedures, surface_m2=150, urban_rule={"catalogado": 0, "special_districts": []},
+                                   compatibility=compat_m1)
+    result = procedures[0]["variantes"][0]["eligibility"]
+    assert statuses(result)["surface_max_m2"] == "met"
+    assert statuses(result)["surface_max_effective_m2"] == "not_met"
+    assert "mixtura 1" in result["checks"][1]["detail"] and warnings == ["PROCEDURE_VARIANT_CONDITIONS_NOT_MET"]
+
+    # Mixtura 4 sin tope: no se agrega el check; mixtura 2 (500 m²) tampoco, porque no es más estricta.
+    for evaluations in ([{"mixtura": 4, "max_surface_m2": None, "status": "compatible"}],
+                        [{"mixtura": 2, "max_surface_m2": 500.0, "status": "conditional"}]):
+        procedures = [{"name": "Exprés", "variantes": [{"code": "DDRR_E", "conditions": EXPRES}]}]
+        annotate_procedures(procedures, surface_m2=150, urban_rule={"catalogado": 0, "special_districts": []},
+                            compatibility={"evaluations": evaluations})
+        assert "surface_max_effective_m2" not in statuses(procedures[0]["variantes"][0]["eligibility"])
+
+
+def test_normalize_premises_drops_unknown_values():
+    from app.services.procedure_eligibility import normalize_premises
+
+    assert normalize_premises({"has_mezzanine": "si", "location_type": "Galeria", "otro": True,
+                               "is_ph": True}) == {"location_type": "galeria", "is_ph": True}

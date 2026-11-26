@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.integrations.ai.base import ChatMessage
-from app.services.chat_state import MISSING_DESCRIPTIONS, ChatState
+from app.services.chat_state import MISSING_DESCRIPTIONS, PENDING_CHECK_DESCRIPTIONS, ChatState
 
 CHAT_SYSTEM_PROMPT = """Sos TADiA, el asistente que ayuda a personas que quieren abrir un comercio en la Ciudad de Buenos Aires
 a saber si pueden funcionar en un local y qué trámite de habilitación les corresponde.
@@ -41,7 +41,11 @@ Reglas:
    un comercio, decí que no podés ayudar con eso y reorientá.
 7. Si la persona pregunta por requisitos o pasos antes de tener el caso completo, explicá que primero necesitás
    los datos faltantes para darle una respuesta correcta.
-8. Español rioplatense, con voseo, cálido y claro, sin tecnicismos innecesarios. Texto plano, sin markdown.
+8. Si hay "datos_del_local_por_confirmar" y no hay "faltantes", después de contar el resultado o de responder,
+   podés preguntar por uno o dos de esos datos, explicando que deciden si aplica la vía de trámite. Nunca los des
+   por cumplidos ni digas que el trámite está aprobado. Si hay "expediente", la persona está haciendo la simulación
+   del trámite: usá solo sus etapas y observaciones para orientarla, sin inventar datos de sus documentos.
+9. Español rioplatense, con voseo, cálido y claro, sin tecnicismos innecesarios. Texto plano, sin markdown.
    Breve: hasta 120 palabras.
 """
 
@@ -90,6 +94,7 @@ def case_changes(before: dict[str, Any] | None, after: dict[str, Any] | None) ->
 
 def state_block(
     state: ChatState, *, case_changed: bool, intent: str | None, changes: list[str] | None = None,
+    case_file: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     block: dict[str, Any] = {
         "estado_conversacion": state.state,
@@ -99,10 +104,15 @@ def state_block(
             for o in state.options
         ],
         "direccion_no_encontrada": state.address_not_found,
+        "datos_del_local_por_confirmar": [
+            {"dato": f, "descripcion": PENDING_CHECK_DESCRIPTIONS[f]} for f in state.pending_checks
+        ],
         "caso_actualizado": case_changed,
         "cambios": changes or [],
         "intencion_del_mensaje": intent,
         "resultado": state.case_context,
+        # Simulación del trámite: etapas, estados y observaciones (códigos y fuentes), sin datos personales.
+        "expediente": case_file,
     }
     return {k: v for k, v in block.items() if v not in (None, [], {})} | {
         "caso_actualizado": case_changed, "direccion_no_encontrada": state.address_not_found,
@@ -117,10 +127,11 @@ def build_reply_input(
     case_changed: bool,
     intent: str | None,
     changes: list[str] | None = None,
+    case_file: dict[str, Any] | None = None,
 ) -> str:
     lines = [
         "<estado>",
-        json.dumps(state_block(state, case_changed=case_changed, intent=intent, changes=changes),
+        json.dumps(state_block(state, case_changed=case_changed, intent=intent, changes=changes, case_file=case_file),
                    ensure_ascii=False, indent=1),
         "</estado>",
         "<historial>",

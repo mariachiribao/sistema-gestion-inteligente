@@ -1,244 +1,147 @@
 "use server";
 
-import OpenAI from "openai";
+import type {
+  ActionResult,
+  BackendError,
+  CaseData,
+  ChatResponse,
+} from "../caso/contract";
+import { backendHeaders } from "./backend";
 
-const groq = new OpenAI({
-  apiKey: process.env.GROQ_TOKEN,
-  baseURL: "https://api.groq.com/openai/v1",
-});
+/** URL del backend. Las server actions necesitan la URL completa. */
+function backendUrl(): string {
+  const url = process.env.BACKEND_URL || process.env.API_BASE_URL;
+  if (!url) throw new Error("BACKEND_URL no configurada");
+  return url.replace(/\/$/, "");
+}
 
-// Caches en memoria
-const parseCache = new Map<
-  string,
-  { actividad: string; direccion: string; superficie_m2?: number | null }
->();
-const territoryCache = new Map<string, any>();
-
-export type ParseResult = {
-  actividad: string;
-  direccion: string;
-  superficie_m2?: number | null;
-  error?: string;
+const MENSAJES_HTTP: Record<number, string> = {
+  404: "No encontramos la consulta. Empezá una nueva.",
+  422: "La consulta tiene un formato inválido o es demasiado larga.",
+  429: "Hay mucha demanda, probá de nuevo en unos segundos.",
+  502: "Un servicio externo no está disponible en este momento.",
+  503: "El sistema no está disponible. Intentá de nuevo más tarde.",
 };
 
-function extractSurfaceM2FromText(texto: string): number | null {
-  const match = texto.match(/(\d+(?:[.,]\d+)?)\s*(?:m2|m²|metros\s*cuadrados|mts2|mts²)/i);
-  if (!match) return null;
-  const val = parseFloat(match[1].replace(",", "."));
-  return Number.isFinite(val) && val > 0 ? val : null;
-}
-
-export async function parseWithGroq(texto: string): Promise<ParseResult> {
-  if (!texto?.trim()) {
-    return { actividad: "", direccion: "", error: "El texto está vacío" };
-  }
-
-  const key = texto.trim().toLowerCase();
-
-  if (parseCache.has(key)) {
-    return parseCache.get(key)!;
-  }
-
-  const regexSurface = extractSurfaceM2FromText(texto);
-
-  try {
-    const completion = await groq.chat.completions.create({
-      model: "qwen/qwen3.8-27b",
-      temperature: 0.1,
-      max_tokens: 150,
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "system",
-          content: `Extraé actividad, dirección y superficie en m² (si se menciona). Devolvé solo este JSON:
-{"actividad":"tipo de negocio o vacío si no se menciona","direccion":"calle y número limpio o vacío si no se menciona","superficie_m2":null}
-
-Reglas:
-- Si el usuario no menciona actividad, devolvé "actividad": "".
-- Si el usuario no menciona dirección o calle con altura, devolvé "direccion": "".
-- En "direccion", sacá palabras como "al", "en", "número", etc. Formato: "Corrientes 5000" o "Av. Corrientes 5000".
-- Si menciona metros cuadrados (ej. "120 m2"), poné el número en "superficie_m2".`,
-        },
-        {
-          role: "user",
-          content: texto.trim(),
-        },
-      ],
-    });
-
-    const content = completion.choices[0]?.message?.content;
-    if (!content) {
-      return { actividad: "", direccion: "", error: "Sin respuesta del intérprete de IA" };
-    }
-
-    const parsed = JSON.parse(content);
-    const parsedSurface =
-      typeof parsed.superficie_m2 === "number" && parsed.superficie_m2 > 0
-        ? parsed.superficie_m2
-        : regexSurface;
-
-    const result = {
-      actividad: parsed.actividad?.trim() || "",
-      direccion: parsed.direccion?.trim() || "",
-      superficie_m2: parsedSurface,
-    };
-
-    parseCache.set(key, result);
-    return result;
-  } catch (err: any) {
-    console.error("Error Groq:", err);
-    return {
-      actividad: "",
-      direccion: "",
-      superficie_m2: regexSurface,
-      error: err?.message || "Error al interpretar la consulta",
-    };
-  }
-}
-
-export async function consultarTerritorioConDatos(
-  actividad: string,
-  direccion: string,
-  superficieM2?: number | null
-) {
-  const key = `${actividad.toLowerCase()}|${direccion.toLowerCase()}|${superficieM2 ?? ""}`;
-
-  if (territoryCache.has(key)) {
-    return territoryCache.get(key);
-  }
-
-  const backendUrl = process.env.BACKEND_URL;
-  if (!backendUrl) throw new Error("BACKEND_URL no configurada");
-
-  const payload: Record<string, any> = {
-    activity: actividad,
-    address: direccion,
+/** Error del backend como dato: `{ error: { code, message, request_id, details } }` (API.md §7). */
+async function leerError(res: Response): Promise<BackendError> {
+  const data = await res.json().catch(() => null);
+  const retryHeader = Number(res.headers.get("Retry-After"));
+  const retryDetail = Number(data?.error?.details?.retry_after_seconds);
+  return {
+    code: data?.error?.code ?? `HTTP_${res.status}`,
+    message: data?.error?.message ?? MENSAJES_HTTP[res.status] ?? "No pudimos completar la consulta.",
+    status: res.status,
+    requestId: data?.error?.request_id,
+    retryAfterSeconds: Number.isFinite(retryDetail) && retryDetail > 0
+      ? retryDetail
+      : Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined,
   };
-  if (superficieM2 && superficieM2 > 0) {
-    payload.surface_m2 = superficieM2;
-    payload.parameters = { surface_m2: superficieM2 };
-  }
-
-  const res = await fetch(`${backendUrl}/api/v1/territory`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    cache: "no-store",
-  });
-
-  if (!res.ok) {
-    let message = "Error al consultar el backend";
-
-    switch (res.status) {
-      case 404:
-        message = "No se pudo identificar la dirección ingresada.";
-        break;
-      case 422:
-        message = "La dirección tiene un formato inválido o no se puede interpretar.";
-        break;
-      case 502:
-        message = "El servicio de geocodificación no está disponible en este momento.";
-        break;
-      case 503:
-        message = "El sistema no está disponible. Intentá de nuevo más tarde.";
-        break;
-      default:
-        try {
-          const err = await res.json();
-          message = err?.detail || err?.message || message;
-        } catch {
-          // ignore
-        }
-    }
-
-    throw new Error(message);
-  }
-
-  const data = await res.json();
-  if (superficieM2 && superficieM2 > 0) {
-    data.surface_m2 = superficieM2;
-    data.query = {
-      ...(data.query ?? {}),
-      parameters: {
-        ...(data.query?.parameters ?? {}),
-        surface_m2: data.query?.parameters?.surface_m2 ?? superficieM2,
-      },
-    };
-  }
-  territoryCache.set(key, data);
-  return data;
 }
 
-export type ContextoCasoIA = {
-  actividad?: string;
-  direccion?: string;
-  plancheta?: string;
-  mixtura?: string;
-  rubro?: string;
-  compatible?: boolean;
-  superficieM2?: number | null;
+function errorDeRed(): BackendError {
+  return {
+    code: "NETWORK_ERROR",
+    message: "No pudimos conectarnos con el servicio. Revisá tu conexión e intentá de nuevo.",
+    status: 0,
+  };
+}
+
+/**
+ * Un mensaje del chat (POST /api/v1/chat). El historial lo guarda el servidor.
+ * `conversation_id` inexistente (404): se empieza una conversación nueva.
+ */
+export async function enviarChat(input: {
+  conversation_id: string | null;
+  message: string;
+  choice?: { option_id: string } | null;
+}): Promise<ActionResult<ChatResponse>> {
+  const enviar = async (conversationId: string | null) =>
+    fetch(`${backendUrl()}/api/v1/chat`, {
+      method: "POST",
+      headers: await backendHeaders(),
+      body: JSON.stringify({
+        conversation_id: conversationId,
+        message: input.message,
+        choice: input.choice ?? null,
+      }),
+      cache: "no-store",
+    });
+  try {
+    let res = await enviar(input.conversation_id);
+    if (res.status === 404 && input.conversation_id) {
+      res = await enviar(null);
+    }
+    if (!res.ok) return { ok: false, error: await leerError(res) };
+    return { ok: true, data: (await res.json()) as ChatResponse };
+  } catch {
+    return { ok: false, error: errorDeRed() };
+  }
+}
+
+/** Historial y último caso de una conversación (para restaurar al recargar). */
+export async function obtenerConversacion(conversationId: string): Promise<
+  ActionResult<{ conversation_id: string; state: ChatResponse["state"]; case: CaseData | null; case_fields?: ChatResponse["case_fields"] }>
+> {
+  try {
+    const res = await fetch(`${backendUrl()}/api/v1/chat/${encodeURIComponent(conversationId)}`, {
+      headers: await backendHeaders(),
+      cache: "no-store",
+    });
+    if (!res.ok) return { ok: false, error: await leerError(res) };
+    return { ok: true, data: await res.json() };
+  } catch {
+    return { ok: false, error: errorDeRed() };
+  }
+}
+
+export type TerritoryInput = {
+  activity?: string;
+  address?: string;
+  surface_m2?: number | null;
+  activity_code?: string;
 };
 
-export async function preguntarSobrePaso(
-  pregunta: string,
-  pasoTitulo: string,
-  pasoDescripcion: string,
-  contextoCaso?: ContextoCasoIA
-): Promise<{ respuesta: string; error?: string }> {
-  if (!pregunta?.trim()) {
-    return { respuesta: "", error: "Escribí una consulta antes de enviar." };
-  }
-
-  const bloqueContextoCaso = contextoCaso
-    ? `\nDatos del caso consultado por la persona:
-- Actividad: ${contextoCaso.actividad || "Cafetería / gastronomía"}
-- Ubicación: ${contextoCaso.direccion || "CABA"}
-- Plancheta / SMP: ${contextoCaso.plancheta || "12"}
-- Zonificación (Código Urbanístico): ${contextoCaso.mixtura || "Área de Alta Mixtura de Usos del Suelo 4"}
-- Rubro: ${contextoCaso.rubro || "1.5 · Alimentación general y gastronomía"}
-- Compatibilidad territorial en la ubicación: ${contextoCaso.compatible === false ? "Ubicación a verificar / no compatible en forma directa" : "Ubicación compatible con la actividad"}
-- Superficie declarada: ${contextoCaso.superficieM2 ? `${contextoCaso.superficieM2} m² (${contextoCaso.superficieM2 <= 200 ? "dentro del tope de 200 m² para vía exprés" : "supera los 200 m², requiere trámite con plano"})` : "No informada aún (el tope para vía exprés es 200 m²)"}`
-    : "";
-
+/**
+ * Consulta territorial directa (sin chat). Sin caché en el servidor: el query_run_id
+ * vive en el estado del cliente para no mezclar usuarios.
+ */
+export async function consultarTerritorio(input: TerritoryInput): Promise<ActionResult<CaseData>> {
+  const payload: Record<string, unknown> = {
+    // Polígono oficial de la parcela (territory.parcel.geometry).
+    include_geometry: true,
+  };
+  if (input.activity?.trim()) payload.activity = input.activity.trim();
+  if (input.address?.trim()) payload.address = input.address.trim();
+  if (input.activity_code?.trim()) payload.activity_code = input.activity_code.trim();
+  if (input.surface_m2 != null && input.surface_m2 > 0) payload.surface_m2 = input.surface_m2;
   try {
-    const completion = await groq.chat.completions.create({
-      model: "qwen/qwen3.8-27b",
-      temperature: 0.2,
-      max_tokens: 300,
-      messages: [
-        {
-          role: "system",
-          content: `Sos el asistente orientativo de TADiA (Sistema de Gestión Inteligente del GCBA) para el trámite "Habilitación de Actividad Económica" ante la Agencia Gubernamental de Control (AGC / DGHP).
-Respondé en español de forma breve, clara, accionable y basada únicamente en la información oficial integrada:
-- Plataforma: SSIT con usuario y clave miBA nivel 3 (trámite online y gratuito).
-- Vía exprés: locales de hasta 200 m² que cumplan condiciones de ubicación, accesibilidad, sin entrepisos, sin áreas especiales ni edificios catalogados, y sin inflamables/explosivos.
-- Documentación base obligatoria: 1) Formulario de conformación de la unidad de uso (DDJJ de la actividad), 2) Anexo Técnico firmado por profesional responsable (incluye encomienda profesional, datos del profesional, información de unidad de uso, mixtura/área especial, croquis de ubicación y DDJJ de verificación del local).
-- Documentación adicional condicional: Certificado de sobrecarga, Plano de Uso de Actividad Económica (para mayores a 200 m² o según rubro), Autorización de Emplazamiento y documentación específica del rubro.
-- Al declarar la ubicación y guardar la solicitud en el Paso 3 se generan el Número de Trámite y el Código de Seguridad (indispensables para el Anexo Técnico).
-- Certificado de Aptitud Ambiental (CAA): se tramita en Impacto Ambiental (Paso 4).
-- Evaluación DGHP (Paso 5): puede aprobar, observar, rechazar o librar al uso (entrega oblea con QR y acceso al Libro de Registro de Inspecciones Digital; librado al uso permite operar pero no equivale al acto final de habilitación).
-- Fuentes oficiales: AGC / DGHP (SSIT), Código Urbanístico (Ley 6.099 - Cuadro de Usos 3.3), USIG / Ciudad 3D y Resolución 96/AGC/25.
-Paso activo actual: "${pasoTitulo}" (${pasoDescripcion}).${bloqueContextoCaso}
-No inventes requisitos fuera de esta base oficial ni uses formato markdown complejo.`,
-        },
-        {
-          role: "user",
-          content: pregunta.trim(),
-        },
-      ],
+    const res = await fetch(`${backendUrl()}/api/v1/territory`, {
+      method: "POST",
+      headers: await backendHeaders(),
+      body: JSON.stringify(payload),
+      cache: "no-store",
     });
+    if (!res.ok) return { ok: false, error: await leerError(res) };
+    return { ok: true, data: (await res.json()) as CaseData };
+  } catch {
+    return { ok: false, error: errorDeRed() };
+  }
+}
 
-    const content = completion.choices[0]?.message?.content?.trim();
-    if (!content) {
-      return { respuesta: "", error: "No se pudo obtener respuesta en este momento." };
-    }
-    return { respuesta: content };
-  } catch (err: any) {
-    console.error("Error Groq pregunta:", err);
-    return {
-      respuesta: "",
-      error: "No se pudo procesar tu consulta en este momento.",
-    };
+/** USIG a veces corta HTTPS (26/11/2026): si falla, se reintenta por HTTP (datos públicos, sin credenciales). */
+let usigHttpHasta = 0; // estado técnico del worker (no datos de usuarios)
+
+async function fetchUsig(url: string): Promise<Response> {
+  const http = url.replace(/^https:/, "http:");
+  if (Date.now() < usigHttpHasta) {
+    return fetch(http, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+  }
+  try {
+    return await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+  } catch {
+    usigHttpHasta = Date.now() + 10 * 60 * 1000;
+    return fetch(http, { cache: "no-store", signal: AbortSignal.timeout(8000) });
   }
 }
 
@@ -256,9 +159,8 @@ function parseUsigJsonp(text: string): any {
 
 async function fetchUsigPuerta(lat: number, lng: number): Promise<string | null> {
   try {
-    const res = await fetch(
-      `https://ws.usig.buenosaires.gob.ar/geocoder/2.2/reversegeocoding?x=${lng}&y=${lat}`,
-      { cache: "no-store" }
+    const res = await fetchUsig(
+      `https://ws.usig.buenosaires.gob.ar/geocoder/2.2/reversegeocoding?x=${lng}&y=${lat}`
     );
     if (!res.ok) return null;
     const text = await res.text();
@@ -278,9 +180,7 @@ export async function reverseGeocodeCoordenadas(
   lng: number
 ): Promise<string> {
   const puertaExacta = await fetchUsigPuerta(lat, lng);
-  if (puertaExacta) {
-    return puertaExacta;
-  }
+  if (puertaExacta) return puertaExacta;
 
   const offsets = [
     [0.00014, 0],
@@ -292,15 +192,12 @@ export async function reverseGeocodeCoordenadas(
   ];
   for (const [dLat, dLng] of offsets) {
     const puertaVecina = await fetchUsigPuerta(lat + dLat, lng + dLng);
-    if (puertaVecina) {
-      return puertaVecina;
-    }
+    if (puertaVecina) return puertaVecina;
   }
 
   try {
-    const usigRes = await fetch(
-      `https://servicios.usig.buenosaires.gob.ar/normalizar/?lng=${lng}&lat=${lat}`,
-      { cache: "no-store" }
+    const usigRes = await fetchUsig(
+      `https://servicios.usig.buenosaires.gob.ar/normalizar/?lng=${lng}&lat=${lat}`
     );
     if (usigRes.ok) {
       const usigData = await usigRes.json();
@@ -312,21 +209,17 @@ export async function reverseGeocodeCoordenadas(
       ].filter((d): d is string => typeof d === "string" && d.trim().length > 0);
 
       const conAltura = candidatos.find((dir) => /\d+/.test(dir));
-      if (conAltura) {
-        return conAltura.replace(/,\s*CABA$/i, "").trim();
-      }
+      if (conAltura) return conAltura.replace(/,\s*CABA$/i, "").trim();
     }
   } catch {
-    // Continuar con Nominatim
+    // Nominatim
   }
 
   try {
     const nomRes = await fetch(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=es`,
       {
-        headers: {
-          "User-Agent": "SistemaGestionInteligente-CABA/1.0",
-        },
+        headers: { "User-Agent": "SistemaGestionInteligente-CABA/1.0" },
         cache: "no-store",
       }
     );
@@ -335,62 +228,12 @@ export async function reverseGeocodeCoordenadas(
       const road = nomData?.address?.road;
       const rawHouseNumber = String(nomData?.address?.house_number ?? "");
       const houseNumber = rawHouseNumber.match(/\d+/)?.[0];
-      if (road && houseNumber) {
-        return `${road} ${houseNumber}`;
-      }
-      if (road) {
-        return road;
-      }
+      if (road && houseNumber) return `${road} ${houseNumber}`;
+      if (road) return road;
     }
   } catch {
-    // Fallback final
+    // fallback
   }
 
   return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-}
-
-export async function extraerActividadDesdeTexto(texto: string): Promise<string> {
-  const limpio = texto.trim();
-  if (!limpio) return "";
-
-  const limpiarPrefijos = (str: string) =>
-    str
-      .replace(
-        /^(quiero|quisiera|me gustaría|necesito|voy a|pensaba)?\s*(abrir|poner|habilitar|iniciar|instalar|montar)?\s*(un|una|el|la|los|las|mi)?\s+/i,
-        ""
-      )
-      .trim();
-
-  try {
-    const completion = await groq.chat.completions.create({
-      model: "qwen/qwen3.8-27b",
-      temperature: 0.1,
-      max_tokens: 60,
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "system",
-          content: `Extraé únicamente el rubro o tipo de negocio/actividad del texto del usuario. Devolvé solo este JSON:
-{"actividad":"tipo de negocio"}
-Ejemplo: "abrir una cafetería" -> {"actividad":"cafetería"}`,
-        },
-        {
-          role: "user",
-          content: limpio,
-        },
-      ],
-    });
-
-    const content = completion.choices[0]?.message?.content;
-    if (content) {
-      const parsed = JSON.parse(content);
-      if (parsed?.actividad?.trim()) {
-        return parsed.actividad.trim();
-      }
-    }
-  } catch {
-    // Fallback determinístico si Groq no responde
-  }
-
-  return limpiarPrefijos(limpio) || limpio;
 }

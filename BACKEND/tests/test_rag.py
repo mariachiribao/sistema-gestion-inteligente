@@ -229,9 +229,14 @@ class FakeRuns:
         return uuid.uuid4()
 
 
-class FakeChatTurns:
-    async def count_model_calls_today(self, model):
-        return 0
+class FakeUsage:
+    """Uso de hoy por modelo, tomado de FakeRuns (las respuestas del asistente)."""
+
+    def __init__(self, runs):
+        self.runs = runs
+
+    async def count_calls_today_by_model(self, models):
+        return {m: await self.runs.count_llm_answers_today(m) for m in models}
 
 
 class FakeRag:
@@ -285,7 +290,7 @@ def service(*, llm=None, chunks=None, parent=PARENT, rag_enabled=True, runs=None
     svc = AssistantService(settings, llm or FakeLLM(), embeddings or FakeEmbeddings(),
                            rag=FakeRag(chunks or [chunk(1, similarity=0.85)]),
                            runs=runs, models=FakeModels(),
-                           budget=LLMBudget(settings, conversations=FakeChatTurns(), assistant_runs=runs))
+                           budget=LLMBudget(settings, conversations=FakeUsage(runs)))
     return svc, runs
 
 
