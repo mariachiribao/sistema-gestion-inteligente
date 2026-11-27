@@ -25,7 +25,7 @@ function ContenidoLayout() {
                             onClick={cerrarSimulacion}
                             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#B7CDE5] bg-white px-4 py-2 text-xs font-semibold text-[#1D3343] shadow-2xs transition-colors hover:bg-[#EDF2F8]"
                         >
-                            ← Salir de la simulación
+                            Salir de la simulación
                         </Boton>
                     </div>
                 </div>

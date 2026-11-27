@@ -427,31 +427,29 @@ export function FormularioDatosSolicitante({
             aria-label="Condición del firmante"
             className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100/80 p-1 gap-1"
           >
-            <button
+            <Boton
               type="button"
               role="radio"
+              tamanio="compacto"
+              variante={form.rolFirmante === "misma_persona" ? "primario" : "secundario"}
               aria-checked={form.rolFirmante === "misma_persona"}
               onClick={() => setCampo("rolFirmante", "misma_persona")}
-              className={`cursor-pointer rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all ${form.rolFirmante === "misma_persona"
-                ? "bg-[#0D2B45] text-white shadow-xs"
-                : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
-                }`}
+              className="cursor-pointer rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all"
             >
-              El firmante es la misma persona
-            </button>
+              El firmante es el mismo titular
+            </Boton>
 
-            <button
+            <Boton
               type="button"
               role="radio"
+              tamanio="compacto"
+              variante={form.rolFirmante === "apoderado" ? "primario" : "secundario"}
               aria-checked={form.rolFirmante === "apoderado"}
               onClick={() => setCampo("rolFirmante", "apoderado")}
-              className={`cursor-pointer rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all ${form.rolFirmante === "apoderado"
-                ? "bg-[#0D2B45] text-white shadow-xs"
-                : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
-                }`}
+              className="cursor-pointer rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all"
             >
               El firmante es otra persona (apoderado)
-            </button>
+            </Boton>
           </div>
         </div>
 

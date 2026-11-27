@@ -81,7 +81,7 @@ export function Banner({
             />
 
             {/* Contenedor principal */}
-            <div className="flex w-full max-w-7xl flex-col px-4 py-6 sm:px-6 sm:py-11 lg:w-[80%] lg:px-0">
+            <div className="flex w-full  flex-col px-4 py-6 sm:min-w-[85%] sm:px-6 sm:py-11 lg:w-[80%] lg:px-0">
                 {/* Breadcrumb */}
                 <nav
                     aria-label="Ruta de navegación"

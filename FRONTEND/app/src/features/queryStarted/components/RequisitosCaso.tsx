@@ -137,8 +137,7 @@ export function RequisitosCaso() {
   return (
     <section
       id={SECCION_ID}
-      className={`w-full relative scroll-mt-24 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-7 ${claseAnimacion}`}
-      aria-labelledby="titulo-requisitos"
+           className={`relative w-full max-w-full min-w-0 scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-7 ${claseAnimacion}`}
     >
       <div
         aria-hidden="true"
@@ -147,10 +146,10 @@ export function RequisitosCaso() {
         }}
         className="pointer-events-none absolute inset-x-0 top-0 h-[3px]"
       />
-      
+
       {/* Cabecera siempre visible con botón de plegado */}
       <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">        
+        <div className="min-w-0 flex-1">
           <div className="w-full items-center flex gap-3">
             <div
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-mono text-sm font-bold text-[#035C80]"

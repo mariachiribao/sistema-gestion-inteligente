@@ -63,8 +63,8 @@ export function SubirDocumentosSimulacion({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="type-label-eyebrow uppercase tracking-[0.12em] text-[#3B5BDB]">
-            DOCUMENTACIÓN PREVIA AL RESUMEN
+          <p className="type-label-eyebrow uppercase tracking-[0.12em] text-[#035C80]">
+            PASO 5 · DOCOUMENTACIÓN
           </p>
           <h2 id="titulo-paso-documentos" className="mt-1 type-heading-card text-[#0F172A]">
             Añadir documentos del caso
@@ -152,8 +152,8 @@ export function SubirDocumentosSimulacion({
       {(onAtras || onContinuarAlResumen) && (
         <div className="mt-6 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
           {onAtras ? (
-            <Boton type="button" variante="secundario"  onClick={onAtras}>
-              ← Anterior
+            <Boton type="button" variante="secundario" onClick={onAtras}>
+              Anterior
             </Boton>
           ) : (
             <span />
@@ -161,7 +161,7 @@ export function SubirDocumentosSimulacion({
 
           {onContinuarAlResumen && (
             <Boton type="button" variante="primario" onClick={onContinuarAlResumen}>
-              Ir al resumen →
+              Ir al resumen
             </Boton>
           )}
         </div>

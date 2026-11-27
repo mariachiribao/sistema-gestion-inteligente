@@ -40,7 +40,7 @@ export function FuentesOficiales() {
   return (
     <section
       id={SECCION_ID}
-      className="w-full max-w-full min-w-0 scroll-mt-24 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6"
+      className="right-4 bottom-4 z-40 w-[calc(100vw-2rem)] max-w-sm scroll-mt-24 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-lg sm:right-6 sm:bottom-25 sm:w-96 sm:p-5"
     >
       {/* Cabecera siempre visible con botón de plegado */}
       <div className="flex items-center justify-between gap-3">
@@ -69,7 +69,7 @@ export function FuentesOficiales() {
 
       {/* Contenido plegable */}
       {expandido && (
-        <div>
+        <div className="max-h-[70vh] overflow-y-auto pr-1">
           {esExpres && (
             <a
               href={TAD_EXPRES_URL}

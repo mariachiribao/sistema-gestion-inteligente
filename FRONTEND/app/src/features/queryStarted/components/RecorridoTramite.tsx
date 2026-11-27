@@ -74,8 +74,7 @@ export function RecorridoTramite() {
   return (
     <section
       id={SECCION_ID}
-      className={`w-full relative scroll-mt-24 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-7 ${claseAnimacion}`}
-      aria-labelledby="titulo-recorrido"
+      className={`relative w-full max-w-full min-w-0 scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-7 ${claseAnimacion}`}
     >
       <div
         aria-hidden="true"
@@ -90,13 +89,13 @@ export function RecorridoTramite() {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
             <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-mono text-sm font-bold text-[#4F46E5]"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-mono text-sm font-bold text-[#035C80]"
               style={{
                 background: "linear-gradient(66.89deg, #A6CCFF 13.08%, #DCEBFF 106.54%)",
                 border: "1px solid #7552C62E",
               }}
             >
-              <p className="type-label-eyebrow uppercase tracking-[0.12em] text-[#035C80]">01</p>
+              01
             </div>
             <h2 id="titulo-recorrido" className="mt-1 type-heading-card text-[#0F172A]">
               El recorrido de la vía Exprés

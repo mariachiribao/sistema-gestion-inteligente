@@ -1,6 +1,7 @@
 "use client"
 
 import React from "react"
+import { Boton } from "../../../components/Boton"
 
 export type ConsultaErrorVariant =
   | "datos_incompletos"
@@ -255,13 +256,13 @@ export function QueryErrorCard({
       )}
 
       <div className="mt-4">
-        <button
+        <Boton
           type="button"
           onClick={handleAction}
           className="inline-flex items-center justify-center rounded-md bg-[#2F4894] px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#243875] cursor-pointer"
         >
           {cfg.ctaLabel}
-        </button>
+        </Boton>
       </div>
     </div>
   )

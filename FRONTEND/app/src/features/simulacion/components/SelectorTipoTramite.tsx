@@ -78,7 +78,9 @@ export function SelectorTipoTramite({
         }}
         className="pointer-events-none absolute inset-x-0 top-0 h-[3px]"
       />
-
+      <p className="type-label-eyebrow uppercase tracking-[0.12em] text-[#035C80]">
+        PASO 1 · TRÁMITE
+      </p>
       <h2
         id="titulo-selector-tramite"
         className="type-heading-card text-[#0F172A]"
@@ -102,11 +104,10 @@ export function SelectorTipoTramite({
               role="radio"
               aria-checked={seleccionada}
               onClick={() => setTipoTramite(opcion.id)}
-              className={`group flex cursor-pointer flex-col items-start justify-between rounded-xl border p-4 text-left transition-all sm:p-5 ${
-                seleccionada
+              className={`group flex cursor-pointer flex-col items-start justify-between rounded-xl border p-4 text-left transition-all sm:p-5 ${seleccionada
                   ? "border-[#035C80] bg-[#EAF4FB]/60 ring-2 ring-[#035C80]/20"
                   : "border-slate-200 bg-slate-50/50 hover:border-[#B7CDE5] hover:bg-slate-50"
-              }`}
+                }`}
             >
               <div className="w-full">
                 <div className="flex items-center justify-between gap-2">
@@ -115,11 +116,10 @@ export function SelectorTipoTramite({
                   </span>
                   <span
                     aria-hidden="true"
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                      seleccionada
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${seleccionada
                         ? "border-[#035C80] bg-[#035C80]"
                         : "border-slate-300 bg-white group-hover:border-[#2868A7]"
-                    }`}
+                      }`}
                   >
                     {seleccionada && (
                       <span className="h-1.5 w-1.5 rounded-full bg-white" />

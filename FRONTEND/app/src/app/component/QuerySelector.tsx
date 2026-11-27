@@ -4,6 +4,9 @@ import React, { useContext, useEffect, useRef, useState } from "react"
 import type { ConsultaGuardadaItem } from "../../features/consulta/consulta-context"
 import { ConsultaContext } from "../../features/consulta/consulta-context"
 
+const GRADIENTE_PANEL =
+  "linear-gradient(90deg, #0C203B 0%, #1A3263 54%, #2C428E 100%)"
+
 function obtenerDatosItem(item: ConsultaGuardadaItem): {
   local: string
   ubicacion: string | null
@@ -46,8 +49,8 @@ function LineaConectora({ activa = false }: { activa?: boolean }) {
       <div
         className={`h-full w-[2px] rounded-full transition-all duration-300 ${
           activa
-            ? "bg-white shadow-[0_0_0_1px_rgba(15,23,42,0.35),0_1px_3px_rgba(15,23,42,0.25)]"
-            : "bg-white/95 shadow-[0_0_0_1px_rgba(15,23,42,0.25)]"
+            ? "bg-[#7DD3FC] shadow-[0_0_8px_rgba(125,211,252,0.45)]"
+            : "bg-white/30"
         }`}
       />
     </div>
@@ -65,6 +68,7 @@ export function QuerySelector() {
 
   // Estado y referencias para arrastrar el panel
   const navRef = useRef<HTMLElement | null>(null)
+  const botonRef = useRef<HTMLButtonElement | null>(null)
   const [posicion, setPosicion] = useState<{ x: number; y: number } | null>(
     null
   )
@@ -84,28 +88,37 @@ export function QuerySelector() {
     setSeleccionVisualId(null)
   }, [])
 
-  // Mantiene el componente dentro de la pantalla si se redimensiona la ventana
+  const obtenerLimites = (estaColapsado: boolean) => {
+    const el = estaColapsado ? botonRef.current : navRef.current
+    const rect = el?.getBoundingClientRect()
+    const ancho = rect?.width ?? 140
+    const alto = rect?.height ?? 40
+
+    return {
+      maxX: Math.max(8, window.innerWidth - ancho - 8),
+      maxY: Math.max(8, window.innerHeight - alto - 8),
+    }
+  }
+
+  // Mantiene el componente dentro de la pantalla al redimensionar o al cambiar de estado
   useEffect(() => {
     if (!posicion) return
 
     const ajustarAlViewport = () => {
-      if (!navRef.current) return
-      const rect = navRef.current.getBoundingClientRect()
-      const maxX = Math.max(8, window.innerWidth - rect.width - 8)
-      const maxY = Math.max(8, window.innerHeight - rect.height - 8)
-
+      const { maxX, maxY } = obtenerLimites(colapsado)
       setPosicion((prev) => {
         if (!prev) return null
-        return {
-          x: Math.min(Math.max(8, prev.x), maxX),
-          y: Math.min(Math.max(8, prev.y), maxY),
-        }
+        const nuevoX = Math.min(Math.max(8, prev.x), maxX)
+        const nuevoY = Math.min(Math.max(8, prev.y), maxY)
+        if (nuevoX === prev.x && nuevoY === prev.y) return prev
+        return { x: nuevoX, y: nuevoY }
       })
     }
 
+    ajustarAlViewport()
     window.addEventListener("resize", ajustarAlViewport)
     return () => window.removeEventListener("resize", ajustarAlViewport)
-  }, [posicion])
+  }, [posicion, colapsado])
 
   const consultas: ConsultaGuardadaItem[] = ctx?.consultasGuardadas ?? []
 
@@ -119,6 +132,9 @@ export function QuerySelector() {
   }, [consultas, seleccionVisualId])
 
   if (!mounted || consultas.length === 0) return null
+
+  const esMobile = () =>
+    typeof window !== "undefined" && window.innerWidth < 640
 
   const manejarPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 && e.pointerType === "mouse") return
@@ -140,8 +156,7 @@ export function QuerySelector() {
 
   const manejarPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const info = dragInfoRef.current
-    const nav = navRef.current
-    if (!info || info.pointerId !== e.pointerId || !nav) return
+    if (!info || info.pointerId !== e.pointerId) return
 
     const deltaX = e.clientX - info.startX
     const deltaY = e.clientY - info.startY
@@ -154,9 +169,7 @@ export function QuerySelector() {
       setArrastrando(true)
     }
 
-    const rect = nav.getBoundingClientRect()
-    const maxX = Math.max(8, window.innerWidth - rect.width - 8)
-    const maxY = Math.max(8, window.innerHeight - rect.height - 8)
+    const { maxX, maxY } = obtenerLimites(colapsado)
 
     const nuevoX = Math.min(Math.max(8, info.origX + deltaX), maxX)
     const nuevoY = Math.min(Math.max(8, info.origY + deltaY), maxY)
@@ -185,16 +198,23 @@ export function QuerySelector() {
 
   const manejarToggleColapso = () => {
     if (ignorarClickRef.current) return
-    setColapsado((prev) => !prev)
+    setColapsado((prev) => {
+      const siguiente = !prev
+      if (siguiente && esMobile()) {
+        setPosicion(null)
+      }
+      return siguiente
+    })
   }
 
   const estiloBaseNodo =
-    "border-white/15 bg-slate-900/85 text-slate-200 hover:border-white/30 hover:bg-slate-900/95"
+    "border-white/15 bg-[#0C203B]/80 text-white/95 hover:border-[#7DD3FC]/55 hover:bg-[#1A3263]/90"
 
   const manejarSeleccionar = (id: string) => {
     setSeleccionVisualId(id)
     ctx?.seleccionarConsulta?.(id)
-    if (typeof window !== "undefined" && window.innerWidth < 640) {
+    if (esMobile()) {
+      setPosicion(null)
       setColapsado(true)
     }
   }
@@ -210,19 +230,20 @@ export function QuerySelector() {
   const manejarNuevaConsulta = () => {
     setSeleccionVisualId(null)
     ctx?.nuevaConsulta?.()
-    if (typeof window !== "undefined" && window.innerWidth < 640) {
+    if (esMobile()) {
+      setPosicion(null)
       setColapsado(true)
     }
   }
 
-  // Empieza arriba a la derecha; al arrastrarlo toma coordenadas exactas (left/top)
+  // En escritorio conserva la última posición al cerrar; en mobile vuelve a la inicial
   const clasesPosicion = posicion
     ? colapsado
-      ? "w-auto items-center"
+      ? "w-fit items-center"
       : "w-[min(16rem,calc(100vw-1.25rem))] items-center sm:w-60"
     : colapsado
-      ? "right-2.5 top-3 w-auto items-center sm:right-5 sm:top-4"
-      : "right-2.5 top-3 w-[min(16rem,calc(100vw-1.25rem))] items-center sm:right-5 sm:top-4 sm:w-60"
+      ? "right-2.5 top-12.5 w-fit items-end sm:right-5 sm:top-2.5 sm:items-center"
+      : "inset-x-3 top-12.5 mx-auto w-[min(16rem,calc(100vw-1.5rem))] items-center sm:inset-x-auto sm:mx-0 sm:right-5 sm:top-4 sm:w-60"
 
   return (
     <nav
@@ -242,7 +263,9 @@ export function QuerySelector() {
     >
       {/* Etiqueta Consultas (zona arrastrable + botón expandir/contraer) */}
       <button
+        ref={botonRef}
         type="button"
+        style={{ background: GRADIENTE_PANEL }}
         onPointerDown={manejarPointerDown}
         onPointerMove={manejarPointerMove}
         onPointerUp={finalizarArrastre}
@@ -254,20 +277,22 @@ export function QuerySelector() {
             ? "Arrastrar o expandir consultas"
             : "Arrastrar o contraer consultas"
         }
-        className={`mx-auto flex min-h-9 w-fit touch-none select-none items-center justify-center gap-2 rounded-lg border py-1.5 shadow-sm backdrop-blur-md transition-all duration-300 active:scale-95 ${
-          arrastrando ? "cursor-grabbing ring-1 ring-sky-400/50" : "cursor-grab"
-        } ${colapsado ? "px-3" : "px-3.5"} ${estiloBaseNodo}`}
+        className={`flex min-h-9 w-fit touch-none select-none items-center justify-center gap-2 rounded-lg border border-white/20 py-1.5 text-white shadow-lg transition-all duration-300 hover:border-[#7DD3FC]/60 active:scale-95 ${
+          colapsado ? "sm:mx-auto" : "mx-auto"
+        } ${
+          arrastrando ? "cursor-grabbing ring-2 ring-[#7DD3FC]/60" : "cursor-grab"
+        } ${colapsado ? "px-3" : "px-3.5"}`}
       >
         <span
           className={`h-1.5 w-1.5 rounded-full transition-colors duration-300 ${
-            colapsado ? "bg-sky-400" : "bg-slate-300"
+            colapsado ? "bg-[#7DD3FC]" : "bg-[#93C5FD]"
           }`}
         />
-        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-100 sm:text-[10px] sm:tracking-[0.14em]">
+        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#93C5FD] sm:text-[10px] sm:tracking-[0.14em]">
           Consultas
         </span>
         <span
-          className={`overflow-hidden rounded bg-white/10 font-mono text-[10px] font-semibold leading-none text-sky-300 transition-all duration-300 ${
+          className={`overflow-hidden rounded bg-white/10 font-mono text-[10px] font-semibold leading-none text-[#7DD3FC] transition-all duration-300 ${
             colapsado
               ? "max-w-[2.5rem] px-1.5 py-0.5 opacity-100"
               : "max-w-0 px-0 py-0.5 opacity-0"
@@ -277,7 +302,7 @@ export function QuerySelector() {
         </span>
         <span
           aria-hidden="true"
-          className={`text-xs font-bold text-slate-300 transition-transform duration-300 ease-out sm:text-[10px] ${
+          className={`text-xs font-bold text-[#93C5FD] transition-transform duration-300 ease-out sm:text-[10px] ${
             colapsado ? "rotate-0" : "rotate-90"
           }`}
         >
@@ -288,10 +313,10 @@ export function QuerySelector() {
       {/* Contenedor animado para despliegue vertical */}
       <div
         aria-hidden={colapsado}
-        className={`grid w-full transition-all duration-300 ease-out ${
+        className={`grid transition-all duration-300 ease-out ${
           colapsado
-            ? "pointer-events-none grid-rows-[0fr] -translate-y-2 opacity-0"
-            : "grid-rows-[1fr] translate-y-0 opacity-100"
+            ? "pointer-events-none w-0 grid-rows-[0fr] -translate-y-2 opacity-0"
+            : "w-full grid-rows-[1fr] translate-y-0 opacity-100"
         }`}
       >
         <div className="flex min-h-0 w-full flex-col items-center overflow-hidden">
@@ -309,9 +334,9 @@ export function QuerySelector() {
               return (
                 <React.Fragment key={item.id}>
                   <div
-                    className={`group flex w-full items-start justify-between gap-2 rounded-lg border px-2.5 py-2 shadow-sm backdrop-blur-md transition-all duration-200 sm:py-1.5 ${
+                    className={`group flex w-full items-start justify-between gap-2 rounded-lg border px-2.5 py-2 shadow-md backdrop-blur-md transition-all duration-200 sm:py-1.5 ${
                       esActiva
-                        ? "border-sky-400 bg-sky-950/90 text-sky-100"
+                        ? "border-[#7DD3FC] bg-[#1A3263]/95 text-white ring-1 ring-[#7DD3FC]/40"
                         : estiloBaseNodo
                     }`}
                   >
@@ -323,18 +348,18 @@ export function QuerySelector() {
                     >
                       <span
                         className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full transition-colors duration-200 ${
-                          esActiva ? "bg-sky-400" : "bg-slate-400"
+                          esActiva ? "bg-[#7DD3FC]" : "bg-[#93C5FD]/70"
                         }`}
                       />
                       <span className="min-w-0 flex-1 break-words">
-                        <span className="block text-xs font-semibold leading-snug sm:text-[11px]">
+                        <span className="block text-xs font-semibold leading-snug text-white sm:text-[11px]">
                           {local}
                         </span>
 
                         {ubicacion && (
                           <span
                             className={`mt-0.5 block text-[11px] font-medium leading-snug sm:text-[10px] ${
-                              esActiva ? "text-sky-200/90" : "text-slate-300"
+                              esActiva ? "text-[#7DD3FC]" : "text-slate-300"
                             }`}
                           >
                             {ubicacion}
@@ -343,7 +368,7 @@ export function QuerySelector() {
 
                         <span
                           className={`mt-0.5 block break-all font-mono text-[10px] leading-tight ${
-                            esActiva ? "text-sky-300/75" : "text-slate-400"
+                            esActiva ? "text-[#93C5FD]" : "text-slate-400"
                           }`}
                         >
                           {referencia}
@@ -359,8 +384,8 @@ export function QuerySelector() {
                       title="Eliminar consulta"
                       className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-sm leading-none transition-colors sm:h-5 sm:w-5 sm:text-xs ${
                         esActiva
-                          ? "text-sky-300 hover:bg-sky-400/20 hover:text-white"
-                          : "text-slate-400 hover:bg-red-500/20 hover:text-red-300"
+                          ? "text-[#7DD3FC] hover:bg-white/15 hover:text-white"
+                          : "text-slate-300 hover:bg-red-500/20 hover:text-red-200"
                       }`}
                     >
                       ×
@@ -380,8 +405,9 @@ export function QuerySelector() {
             <button
               type="button"
               tabIndex={colapsado ? -1 : 0}
+              style={{ background: GRADIENTE_PANEL }}
               onClick={manejarNuevaConsulta}
-              className="min-h-9 w-full cursor-pointer rounded-lg border border-dashed border-slate-400/60 bg-slate-900/85 px-3.5 py-1.5 text-center text-xs font-medium text-slate-200 shadow-sm backdrop-blur-md transition-all duration-200 hover:border-sky-400 hover:bg-slate-900/95 hover:text-sky-300 sm:w-fit sm:text-[11px]"
+              className="min-h-9 w-full cursor-pointer rounded-lg border border-dashed border-[#7DD3FC]/50 py-1.5 text-center text-xs font-medium text-white shadow-sm transition-all duration-200 hover:border-[#7DD3FC] hover:opacity-95 sm:w-fit sm:px-3.5 sm:text-[11px]"
             >
               + Nueva consulta
             </button>

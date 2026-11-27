@@ -76,9 +76,9 @@ export function ResultadosHabilitacion({ onIniciarSimulacion }: ResultadosHabili
           tamanio="compacto"
           onClick={volverAConsulta}
         >
-          ← Volver
+          Volver
         </Boton>
-        
+
       </div>
 
       <section className="w-full max-w-full min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-7">
@@ -169,7 +169,7 @@ export function ResultadosHabilitacion({ onIniciarSimulacion }: ResultadosHabili
                 variante="primario"
                 onClick={handleIniciarSimulacion}
               >
-                Iniciar simulación del Tramite
+                Iniciar simulación del tramite
               </Boton>
             </div>
           )}

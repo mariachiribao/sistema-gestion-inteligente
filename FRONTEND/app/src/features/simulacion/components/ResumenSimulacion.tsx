@@ -269,7 +269,7 @@ export function PasoResumenSimulacion() {
 
             <header className="mb-5 border-b border-slate-100 pb-4">
                 <p className="type-label-eyebrow uppercase tracking-[0.12em] text-[#035C80]">
-                    PASO 5 · RESUMEN
+                    PASO 6 · RESUMEN
                 </p>
                 <h2 className="mt-0.5 text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
                     Resumen de la simulación
@@ -333,7 +333,7 @@ export function PasoResumenSimulacion() {
                     tamanio="compacto"
                     className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#0D2B45] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#153D61]"
                 >
-                    {descargado ? "PDF descargado" : "Descargar Resumen"}
+                    {descargado ? "PDF descargado" : "Descargar resumen"}
                 </Boton>
 
                 <Boton

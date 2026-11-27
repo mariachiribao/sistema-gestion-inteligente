@@ -15,10 +15,10 @@ export function QueryStarted() {
     return (
         <TarjetasConsultaProvider>
             <section className="relative flex min-h-dvh w-full max-w-full flex-col overflow-x-hidden bg-[#FAFAFA] pb-14 text-slate-900 sm:pb-20">
-                <NavSeccionesConsulta />
 
-                <header className="flex w-full justify-center bg-white">
+                <header className="flex w-[85%] items-center place-self-center bg-white">
                     <Nav />
+                    <NavSeccionesConsulta />
                 </header>
 
                 <section className="flex w-full flex-col items-center gap-6 sm:gap-8">
@@ -26,32 +26,34 @@ export function QueryStarted() {
                         <Banner />
                     </section>
 
-                    <section className="flex w-full max-w-7xl flex-col gap-6 px-4 sm:gap-8 sm:px-6 lg:w-[85%] lg:px-0">
-                        <section id="sec-resultados" className="w-full scroll-mt-24">
-                            <ResultadosHabilitacion />
-                        </section>
+                    <section className="flex flex-col w-full items-center sm:flex-row gap-3 lg:w-[85%]">
+                        <section className="flex w-full max-w-7xl flex-col gap-6 px-4 sm:gap-8 sm:px-6 lg:w-[85%] lg:px-0">
+                            <section id="sec-resultados" className="w-full scroll-mt-24">
+                                <ResultadosHabilitacion />
+                            </section>
 
-                        <section className="flex w-full flex-col gap-6 lg:flex-row lg:items-start lg:gap-4">
-                            <section id="sec-recorrido" className="w-full min-w-0 scroll-mt-24 lg:w-[60%]">
+                            <section id="sec-recorrido" className="w-full min-w-0 scroll-mt-24">
                                 <RecorridoTramite />
+                            </section>
+
+                            <section id="sec-requisitos" className="w-full min-w-0 scroll-mt-24">
+                                <RequisitosCaso />
+                            </section>
+
+                            <section id="sec-ubicacion" className="w-full min-w-0 scroll-mt-24">
+                                <QueryAddress />
                             </section>
 
                             <section className="flex w-full min-w-0 flex-col justify-between gap-6 lg:w-[40%]">
                                 <div id="sec-asistente" className="scroll-mt-24">
                                     <AsistenteTadia />
                                 </div>
-                                <div id="sec-fuentes" className="scroll-mt-24">
-                                    <FuentesOficiales />
-                                </div>
                             </section>
                         </section>
-
-                        <section id="sec-requisitos" className="w-full min-w-0 scroll-mt-24">
-                            <RequisitosCaso />
-                        </section>
-
-                        <section id="sec-ubicacion" className="w-full min-w-0 scroll-mt-24">
-                            <QueryAddress />
+                        <section>
+                            <div id="sec-fuentes" className="scroll-mt-24">
+                                <FuentesOficiales />
+                            </div>
                         </section>
                     </section>
                 </section>
