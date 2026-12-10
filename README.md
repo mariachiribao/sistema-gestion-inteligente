@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/1TADIA.png" alt="TADiA - Sistema de Gestión Inteligente" width="380" />
+  <img src="assets/1TADIA.png" alt="TADiA - Sistema de Gestión Inteligente" width="100%" />
 </p>
 
 # Sistema de Gestión Inteligente
