@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/1TADIA.png" alt="TADiA - Sistema de Gestión Inteligente" width="380" />
+</p>
+
 # Sistema de Gestión Inteligente
 
 **InnovaLab 2C 2026 — Equipo 7**
